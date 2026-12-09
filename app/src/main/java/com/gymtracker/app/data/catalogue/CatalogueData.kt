@@ -1,0 +1,87 @@
+package com.gymtracker.app.data.catalogue
+
+import com.gymtracker.app.data.local.entity.CategoryEntity
+import com.gymtracker.app.data.local.entity.ExerciseComponentEntity
+import com.gymtracker.app.data.local.entity.ExerciseEntity
+import com.gymtracker.app.data.local.entity.TemplateBlockEntity
+import com.gymtracker.app.data.local.entity.TemplateExerciseEntity
+import com.gymtracker.app.data.local.entity.WorkoutTemplateEntity
+
+object CatalogueData {
+    const val TEMPLATE_VERSION = 1
+
+    val categories = listOf(
+        CategoryEntity(CatalogueIds.UPPER_BODY, "Upper body", null, 0),
+        CategoryEntity(CatalogueIds.PULL, "Pull", CatalogueIds.UPPER_BODY, 0),
+        CategoryEntity(CatalogueIds.PULL_VERTICAL, "Vertical", CatalogueIds.PULL, 0),
+        CategoryEntity(CatalogueIds.PULL_HORIZONTAL, "Horizontal", CatalogueIds.PULL, 1),
+        CategoryEntity(CatalogueIds.PUSH, "Push", CatalogueIds.UPPER_BODY, 1),
+        CategoryEntity(CatalogueIds.PUSH_VERTICAL, "Vertical", CatalogueIds.PUSH, 0),
+        CategoryEntity(CatalogueIds.PUSH_HORIZONTAL, "Horizontal", CatalogueIds.PUSH, 1),
+        CategoryEntity(CatalogueIds.SHOULDER_ISOLATION, "Shoulder isolation", CatalogueIds.UPPER_BODY, 2),
+        CategoryEntity(CatalogueIds.ISOMETRIC_SUPPORT, "Isometric support", CatalogueIds.UPPER_BODY, 3),
+        CategoryEntity(CatalogueIds.LOWER_BODY, "Lower body", null, 1),
+        CategoryEntity(CatalogueIds.LOWER_COMPOUND, "Compound", CatalogueIds.LOWER_BODY, 0),
+        CategoryEntity(CatalogueIds.LOWER_EXPLOSIVE, "Explosive", CatalogueIds.LOWER_BODY, 1),
+        CategoryEntity(CatalogueIds.LOWER_OTHER, "Other", CatalogueIds.LOWER_BODY, 2),
+        CategoryEntity(CatalogueIds.CORE_HIP_FLEXORS, "Core and hip flexors", null, 2),
+        CategoryEntity(CatalogueIds.CORE_STABILITY, "Core stability", CatalogueIds.CORE_HIP_FLEXORS, 0),
+        CategoryEntity(CatalogueIds.HIP_FLEXORS, "Hip flexors", CatalogueIds.CORE_HIP_FLEXORS, 1),
+        CategoryEntity(CatalogueIds.CORE_OTHER, "Other", CatalogueIds.CORE_HIP_FLEXORS, 2),
+    )
+
+    val exercises = listOf(
+        ExerciseEntity(CatalogueIds.PULL_UPS, "Pull-ups", CatalogueIds.PULL_VERTICAL, true, false, true, externalWeightOptional = true),
+        ExerciseEntity(CatalogueIds.DIPS, "Dips", CatalogueIds.PUSH_VERTICAL, true, false, true, externalWeightOptional = true),
+        ExerciseEntity(CatalogueIds.PUSH_UPS, "Push-ups", CatalogueIds.PUSH_HORIZONTAL, true, false, false),
+        ExerciseEntity(CatalogueIds.WEIGHTED_PUSH_UPS, "Weighted push-ups", CatalogueIds.PUSH_HORIZONTAL, true, false, true),
+        ExerciseEntity(CatalogueIds.BODYWEIGHT_ROWS, "Bodyweight Rows", CatalogueIds.PULL_HORIZONTAL, true, false, true),
+        ExerciseEntity(CatalogueIds.LATERAL_RAISES, "Lateral raises", CatalogueIds.SHOULDER_ISOLATION, true, false, true),
+        ExerciseEntity(CatalogueIds.DEADLIFTS, "Deadlifts", CatalogueIds.LOWER_COMPOUND, true, false, true),
+        ExerciseEntity(CatalogueIds.BOX_JUMPS, "Box jumps", CatalogueIds.LOWER_EXPLOSIVE, true, false, false),
+        ExerciseEntity(CatalogueIds.HIP_FLEXOR_COMPRESSION, "Hip flexor compression", CatalogueIds.HIP_FLEXORS, true, true, false, durationOptional = true),
+        ExerciseEntity(CatalogueIds.SIX_PLANK_VARIATIONS, "Plank sequence", CatalogueIds.CORE_STABILITY, false, true, false),
+        ExerciseEntity(CatalogueIds.RING_HOLDS, "Ring holds", CatalogueIds.ISOMETRIC_SUPPORT, false, true, false),
+        ExerciseEntity(CatalogueIds.HANDSTAND_HOLDS, "Handstand holds", CatalogueIds.PUSH_VERTICAL, false, true, false),
+    )
+
+    val exerciseComponents = listOf(
+        ExerciseComponentEntity(CatalogueIds.SIX_PLANK_VARIATIONS, 0, "Standard plank", true),
+        ExerciseComponentEntity(CatalogueIds.SIX_PLANK_VARIATIONS, 1, "Side plank 1", true),
+        ExerciseComponentEntity(CatalogueIds.SIX_PLANK_VARIATIONS, 2, "Side plank 2", true),
+        ExerciseComponentEntity(CatalogueIds.SIX_PLANK_VARIATIONS, 3, "Inverted plank", true),
+        ExerciseComponentEntity(CatalogueIds.SIX_PLANK_VARIATIONS, 4, "Boat", true),
+        ExerciseComponentEntity(CatalogueIds.SIX_PLANK_VARIATIONS, 5, "Superman", true),
+    )
+
+    val templates = listOf(
+        WorkoutTemplateEntity(
+            id = CatalogueIds.WORKOUT_TEMPLATE_1,
+            name = "Workout template 1",
+            description = null,
+            catalogVersion = TEMPLATE_VERSION,
+        ),
+    )
+
+    val templateBlocks = listOf(
+        TemplateBlockEntity(CatalogueIds.WARMUP_BLOCK, CatalogueIds.WORKOUT_TEMPLATE_1, "WARMUP", 0, 1),
+        TemplateBlockEntity(CatalogueIds.SUPERSET_1_BLOCK, CatalogueIds.WORKOUT_TEMPLATE_1, "SUPERSET", 1, 3),
+        TemplateBlockEntity(CatalogueIds.SUPERSET_2_BLOCK, CatalogueIds.WORKOUT_TEMPLATE_1, "SUPERSET", 2, 3),
+        TemplateBlockEntity(CatalogueIds.SUPERSET_3_BLOCK, CatalogueIds.WORKOUT_TEMPLATE_1, "SUPERSET", 3, 3),
+    )
+
+    val templateExercises = listOf(
+        TemplateExerciseEntity(CatalogueIds.TEMPLATE_PLANKS, CatalogueIds.WARMUP_BLOCK, CatalogueIds.SIX_PLANK_VARIATIONS, 0),
+        TemplateExerciseEntity(CatalogueIds.TEMPLATE_PULL_UPS, CatalogueIds.SUPERSET_1_BLOCK, CatalogueIds.PULL_UPS, 0),
+        TemplateExerciseEntity(CatalogueIds.TEMPLATE_WEIGHTED_PUSH_UPS, CatalogueIds.SUPERSET_1_BLOCK, CatalogueIds.WEIGHTED_PUSH_UPS, 1),
+        TemplateExerciseEntity(CatalogueIds.TEMPLATE_DIPS, CatalogueIds.SUPERSET_2_BLOCK, CatalogueIds.DIPS, 0),
+        TemplateExerciseEntity(CatalogueIds.TEMPLATE_DEADLIFTS, CatalogueIds.SUPERSET_2_BLOCK, CatalogueIds.DEADLIFTS, 1),
+        TemplateExerciseEntity(CatalogueIds.TEMPLATE_ROWS, CatalogueIds.SUPERSET_3_BLOCK, CatalogueIds.BODYWEIGHT_ROWS, 0),
+        TemplateExerciseEntity(
+            CatalogueIds.TEMPLATE_HIP_FLEXOR_COMPRESSION,
+            CatalogueIds.SUPERSET_3_BLOCK,
+            CatalogueIds.HIP_FLEXOR_COMPRESSION,
+            1,
+        ),
+    )
+}

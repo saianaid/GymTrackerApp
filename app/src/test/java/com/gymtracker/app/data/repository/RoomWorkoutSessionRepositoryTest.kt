@@ -1,0 +1,507 @@
+package com.gymtracker.app.data.repository
+
+import android.content.Context
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import com.gymtracker.app.data.catalogue.CatalogueIds
+import com.gymtracker.app.data.catalogue.CatalogueSeeder
+import com.gymtracker.app.data.local.AppDatabase
+import com.gymtracker.app.domain.model.ExerciseTarget
+import com.gymtracker.app.domain.model.CardioActivityType
+import com.gymtracker.app.domain.model.SetResultInput
+import com.gymtracker.app.domain.repository.ResultsWouldBeDeletedException
+import com.gymtracker.app.domain.usecase.StartBlankWorkout
+import com.gymtracker.app.domain.usecase.StartWorkoutFromTemplate
+import com.gymtracker.app.data.repository.RoomWorkoutTemplateRepository
+import com.gymtracker.app.feature.workout.TemplateSelectionViewModel
+import java.time.Instant
+import java.util.UUID
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35])
+class RoomWorkoutSessionRepositoryTest {
+    private lateinit var database: AppDatabase
+    private lateinit var repository: RoomWorkoutSessionRepository
+
+    @Before
+    fun setUp() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        database = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java)
+            .allowMainThreadQueries()
+            .build()
+        CatalogueSeeder(database).seed()
+        repository = RoomWorkoutSessionRepository(database)
+    }
+
+    @After
+    fun tearDown() {
+        database.close()
+    }
+
+    @Test
+    fun templateStartCreatesIndependentSessionSnapshotsAndAddsAnExerciseInCurrentRound() = runBlocking {
+        database.openHelper.writableDatabase.execSQL(
+            "UPDATE template_exercises SET targetReps = 10, targetWeightKg = 5.0 WHERE id = ?",
+            arrayOf(CatalogueIds.TEMPLATE_PULL_UPS),
+        )
+        val sessionId = repository.startFromTemplate(
+            CatalogueIds.WORKOUT_TEMPLATE_1.asUuid(),
+            Instant.parse("2026-01-01T10:00:00Z"),
+        )
+        val dao = database.workoutSessionDao()
+        val session = requireNotNull(dao.getById(sessionId.toString()))
+        assertEquals(CatalogueIds.WORKOUT_TEMPLATE_1, session.templateId)
+        assertEquals(1, session.templateCatalogVersion)
+
+        val templateBlocks = database.workoutTemplateDao().getBlocks(CatalogueIds.WORKOUT_TEMPLATE_1)
+        val sessionBlocks = dao.getBlocks(sessionId.toString())
+        assertEquals(4, sessionBlocks.size)
+        assertEquals("WARMUP", sessionBlocks.first().type)
+        assertEquals(templateBlocks.first().rounds, sessionBlocks.first().rounds)
+        assertEquals(sessionBlocks.first().id, session.currentBlockId)
+        assertEquals(1, session.currentRoundNumber)
+
+        val targetExercise = dao.getExercises(sessionBlocks[1].id).first()
+        assertEquals("Pull-ups", targetExercise.exerciseNameSnapshot)
+        assertEquals("Upper body > Pull > Vertical", targetExercise.categoryNameSnapshot)
+        assertTrue(targetExercise.tracksReps)
+        assertTrue(targetExercise.tracksWeight)
+        assertEquals(10, targetExercise.targetReps)
+        assertEquals(5.0, requireNotNull(targetExercise.targetWeightKg), 0.0)
+        sessionBlocks.forEach { block ->
+            dao.getExercises(block.id).forEach { exercise ->
+                (1..block.rounds).forEach { round ->
+                    assertNull(dao.getResult(exercise.id, round))
+                }
+            }
+        }
+        repository.updateTarget(
+            targetExercise.id.asUuid(),
+            ExerciseTarget(reps = 8, weightKg = 2.5),
+        )
+        val unchangedTemplateTarget = database.workoutTemplateDao()
+            .getExercises(templateBlocks[1].id)
+            .first()
+        assertEquals(10, unchangedTemplateTarget.targetReps)
+        assertEquals(5.0, requireNotNull(unchangedTemplateTarget.targetWeightKg), 0.0)
+
+        repository.savePosition(
+            sessionId,
+            sessionBlocks[1].id.asUuid(),
+            roundNumber = 2,
+            exerciseId = targetExercise.id.asUuid(),
+        )
+        assertEquals(targetExercise.id, requireNotNull(dao.getById(sessionId.toString())).currentExerciseId)
+        val addedExerciseId = repository.addExercise(
+            sessionId = sessionId,
+            blockId = sessionBlocks[1].id.asUuid(),
+            exerciseId = CatalogueIds.LATERAL_RAISES.asUuid(),
+            currentRoundNumber = 2,
+        )
+        val added = requireNotNull(dao.getExercise(addedExerciseId.toString()))
+        assertEquals(2, added.firstRound)
+        assertEquals("Lateral raises", added.exerciseNameSnapshot)
+        assertEquals("Upper body > Shoulder isolation", added.categoryNameSnapshot)
+        assertNull(dao.getResult(addedExerciseId.toString(), 1))
+        repository.recordResult(
+            addedExerciseId,
+            roundNumber = 2,
+            result = SetResultInput(actualReps = 12, actualWeightKg = 5.0, isCompleted = true),
+        )
+        assertEquals(12, dao.getResult(addedExerciseId.toString(), 2)?.actualReps)
+        assertEquals(5.0, requireNotNull(dao.getResult(addedExerciseId.toString(), 2)).actualWeightKg!!, 0.0)
+        assertEquals(2, database.workoutTemplateDao().getExercises(templateBlocks[1].id).size)
+    }
+
+    @Test
+    fun decreasingRoundsRequiresConfirmationAndOnlyDeletesOutOfRangeResults() = runBlocking {
+        val sessionId = repository.startFromTemplate(CatalogueIds.WORKOUT_TEMPLATE_1.asUuid())
+        val dao = database.workoutSessionDao()
+        val strengthBlock = dao.getBlocks(sessionId.toString())[1]
+        val pullUps = dao.getExercises(strengthBlock.id).first()
+        repository.recordResult(
+            pullUps.id.asUuid(),
+            roundNumber = 1,
+            result = SetResultInput(actualReps = 12, isCompleted = true),
+        )
+        repository.recordResult(
+            pullUps.id.asUuid(),
+            roundNumber = 3,
+            result = SetResultInput(actualReps = 8, isCompleted = true),
+        )
+
+        assertThrows(ResultsWouldBeDeletedException::class.java) {
+            runBlocking {
+                repository.changeRoundCount(strengthBlock.id.asUuid(), 2, confirmDiscardResults = false)
+            }
+        }
+        assertNotNull(dao.getResult(pullUps.id, 3))
+
+        repository.changeRoundCount(strengthBlock.id.asUuid(), 2, confirmDiscardResults = true)
+        assertEquals(2, requireNotNull(dao.getBlock(strengthBlock.id)).rounds)
+        assertNotNull(dao.getResult(pullUps.id, 1))
+        assertNull(dao.getResult(pullUps.id, 3))
+    }
+
+    @Test
+    fun roundCountCanIncreaseAndDecreaseWithoutRecordedResults() = runBlocking {
+        val sessionId = repository.startFromTemplate(CatalogueIds.WORKOUT_TEMPLATE_1.asUuid())
+        val block = database.workoutSessionDao().getBlocks(sessionId.toString())[1]
+
+        repository.changeRoundCount(block.id.asUuid(), 4, confirmDiscardResults = false)
+        repository.changeRoundCount(block.id.asUuid(), 2, confirmDiscardResults = false)
+
+        assertEquals(2, requireNotNull(database.workoutSessionDao().getBlock(block.id)).rounds)
+    }
+
+    @Test
+    fun decreasingRoundsPreservesResultsForRemovedExercises() = runBlocking {
+        val sessionId = repository.startFromTemplate(CatalogueIds.WORKOUT_TEMPLATE_1.asUuid())
+        val dao = database.workoutSessionDao()
+        val block = dao.getBlocks(sessionId.toString())[1]
+        val pullUps = dao.getExercises(block.id).first()
+        repository.recordResult(
+            pullUps.id.asUuid(),
+            3,
+            SetResultInput(actualReps = 7, isCompleted = true),
+        )
+        repository.removeExercise(pullUps.id.asUuid())
+
+        repository.changeRoundCount(block.id.asUuid(), 2, confirmDiscardResults = false)
+
+        assertNotNull(dao.getResult(pullUps.id, 3))
+    }
+
+    @Test
+    fun recordingAgainEditsTheSameRoundResult() = runBlocking {
+        val sessionId = repository.startFromTemplate(CatalogueIds.WORKOUT_TEMPLATE_1.asUuid())
+        val dao = database.workoutSessionDao()
+        val exercise = dao.getExercises(dao.getBlocks(sessionId.toString())[1].id).first()
+
+        repository.recordResult(
+            exercise.id.asUuid(),
+            1,
+            SetResultInput(actualReps = 8, actualWeightKg = 2.0),
+        )
+        repository.recordResult(
+            exercise.id.asUuid(),
+            1,
+            SetResultInput(actualReps = 10, actualWeightKg = 4.5, isCompleted = true),
+        )
+
+        val results = dao.getResult(exercise.id, 1)
+        assertEquals(10, results?.actualReps)
+        assertEquals(4.5, results?.actualWeightKg!!, 0.0)
+        assertTrue(results.isCompleted)
+    }
+
+    @Test
+    fun compositePlankResultStoresDurationForEachHold() = runBlocking {
+        val sessionId = repository.startFromTemplate(CatalogueIds.WORKOUT_TEMPLATE_1.asUuid())
+        val warmupBlock = database.workoutSessionDao().getBlocks(sessionId.toString()).first()
+        val plankExercise = database.workoutSessionDao().getExercises(warmupBlock.id).first()
+
+        repository.recordResult(
+            sessionExerciseId = plankExercise.id.asUuid(),
+            roundNumber = 1,
+            result = SetResultInput(
+                componentDurationsSeconds = (0..5).associateWith { 25 + it * 5 },
+                isCompleted = true,
+            ),
+        )
+
+        val result = requireNotNull(database.workoutSessionDao().getResult(plankExercise.id, 1))
+        assertEquals(6, database.workoutSessionDao().getExerciseComponents(plankExercise.id).size)
+        val resultComponents = database.workoutSessionDao().getResultComponents(result.id)
+        assertEquals(6, resultComponents.size)
+        assertEquals(listOf(25, 30, 35, 40, 45, 50), resultComponents.map { it.actualDurationSeconds })
+        assertEquals(1, result.roundNumber)
+    }
+
+    @Test
+    fun resultValuesAndSkippedStateAppearInTheActiveSession() = runBlocking {
+        val sessionId = repository.startFromTemplate(CatalogueIds.WORKOUT_TEMPLATE_1.asUuid())
+        val dao = database.workoutSessionDao()
+        val warmupBlock = dao.getBlocks(sessionId.toString()).first()
+        val exercise = dao.getExercises(warmupBlock.id).first()
+        repository.recordResult(
+            exercise.id.asUuid(),
+            roundNumber = 1,
+            result = SetResultInput(componentDurationsSeconds = mapOf(0 to 8), isCompleted = true),
+        )
+
+        val recorded = repository.observeSessionStructure(sessionId).first()
+            ?.blocks?.first()?.exercises?.first()?.results?.single()
+        assertEquals(8, recorded?.componentDurationsSeconds?.get(0))
+        assertTrue(recorded?.isCompleted == true)
+
+        repository.recordResult(
+            exercise.id.asUuid(),
+            roundNumber = 1,
+            result = SetResultInput(componentDurationsSeconds = mapOf(0 to 8), isSkipped = true),
+        )
+        val skipped = repository.observeSessionStructure(sessionId).first()
+            ?.blocks?.first()?.exercises?.first()?.results?.single()
+        assertTrue(skipped?.isSkipped == true)
+    }
+
+    @Test
+    fun removingExerciseKeepsItsRecordedResultsAndReorderingOnlyChangesTheSession() = runBlocking {
+        val sessionId = repository.startFromTemplate(CatalogueIds.WORKOUT_TEMPLATE_1.asUuid())
+        val dao = database.workoutSessionDao()
+        val templateBlock = database.workoutTemplateDao().getBlocks(CatalogueIds.WORKOUT_TEMPLATE_1)[1]
+        val sessionBlock = dao.getBlocks(sessionId.toString())[1]
+        val originalTemplateOrder = database.workoutTemplateDao().getExercises(templateBlock.id)
+            .map { it.exerciseId }
+        val exercises = dao.getExercises(sessionBlock.id)
+        val pullUps = exercises.first()
+        repository.recordResult(
+            pullUps.id.asUuid(),
+            roundNumber = 1,
+            result = SetResultInput(actualReps = 12, isCompleted = true),
+        )
+
+        repository.reorderExercises(
+            sessionBlock.id.asUuid(),
+            exercises.map { it.id.asUuid() }.reversed(),
+        )
+        repository.removeExercise(pullUps.id.asUuid())
+
+        assertEquals(
+            exercises.map { it.id }.reversed(),
+            dao.getExercises(sessionBlock.id).map { it.id },
+        )
+        assertFalse(requireNotNull(dao.getExercise(pullUps.id)).isActive)
+        assertNotNull(dao.getResult(pullUps.id, 1))
+        assertEquals(
+            originalTemplateOrder,
+            database.workoutTemplateDao().getExercises(templateBlock.id).map { it.exerciseId },
+        )
+    }
+
+    @Test
+    fun sessionCanStoreMultipleCardioEntriesWithoutDurationLimits() = runBlocking {
+        val sessionId = repository.startBlank()
+        repository.addCardioEntry(sessionId, CardioActivityType.ELLIPTICAL, 8 * 60)
+        repository.addCardioEntry(sessionId, CardioActivityType.SPINNING, 90 * 60)
+
+        val entries = database.workoutSessionDao().getCardioEntries(sessionId.toString())
+
+        assertEquals(listOf("ELLIPTICAL", "SPINNING"), entries.map { it.activityType })
+        assertEquals(listOf(480, 5400), entries.map { it.durationSeconds })
+    }
+
+    @Test
+    fun previousPerformanceComesFromTheMostRecentCompletedSession() = runBlocking {
+        val firstSession = repository.startFromTemplate(
+            CatalogueIds.WORKOUT_TEMPLATE_1.asUuid(),
+            Instant.parse("2026-01-01T10:00:00Z"),
+        )
+        val dao = database.workoutSessionDao()
+        val firstStrengthBlock = dao.getBlocks(firstSession.toString())[1]
+        val firstPullUps = dao.getExercises(firstStrengthBlock.id).first()
+        listOf(12, 10, 8).forEachIndexed { index, reps ->
+            repository.recordResult(
+                firstPullUps.id.asUuid(),
+                roundNumber = index + 1,
+                result = SetResultInput(actualReps = reps, isCompleted = true),
+            )
+        }
+        repository.completeSession(firstSession, Instant.parse("2026-01-01T10:30:00Z"))
+
+        val currentSession = repository.startFromTemplate(
+            CatalogueIds.WORKOUT_TEMPLATE_1.asUuid(),
+            Instant.parse("2026-01-02T10:00:00Z"),
+        )
+        val previous = RoomExerciseRepository(database)
+            .observePreviousPerformance(CatalogueIds.PULL_UPS.asUuid(), currentSession)
+            .first()
+
+        assertEquals(Instant.parse("2026-01-01T10:00:00Z"), previous?.sessionStartedAt)
+        assertEquals(listOf(12, 10, 8), previous?.results?.map { it.actualReps })
+        assertEquals(listOf(1, 2, 3), previous?.results?.map { it.roundNumber })
+    }
+
+    @Test
+    fun newestCompletedSessionWithoutCompletedResultsDoesNotFallBackToOlderPerformance() = runBlocking {
+        val olderSession = repository.startFromTemplate(
+            CatalogueIds.WORKOUT_TEMPLATE_1.asUuid(),
+            Instant.parse("2026-01-01T10:00:00Z"),
+        )
+        val dao = database.workoutSessionDao()
+        val olderBlock = dao.getBlocks(olderSession.toString())[1]
+        val olderPullUps = dao.getExercises(olderBlock.id).first()
+        repository.recordResult(
+            olderPullUps.id.asUuid(),
+            roundNumber = 1,
+            result = SetResultInput(actualReps = 12, isCompleted = true),
+        )
+        repository.completeSession(olderSession, Instant.parse("2026-01-01T10:30:00Z"))
+
+        val newerSession = repository.startFromTemplate(
+            CatalogueIds.WORKOUT_TEMPLATE_1.asUuid(),
+            Instant.parse("2026-01-02T10:00:00Z"),
+        )
+        repository.completeSession(newerSession, Instant.parse("2026-01-02T10:30:00Z"))
+        val currentSession = repository.startFromTemplate(
+            CatalogueIds.WORKOUT_TEMPLATE_1.asUuid(),
+            Instant.parse("2026-01-03T10:00:00Z"),
+        )
+
+        val previous = RoomExerciseRepository(database)
+            .observePreviousPerformance(CatalogueIds.PULL_UPS.asUuid(), currentSession)
+            .first()
+
+        assertTrue(previous?.results.isNullOrEmpty())
+    }
+
+    @Test
+    fun updatingBundledTemplateDoesNotChangeExistingSessionSnapshots() = runBlocking {
+        val sessionId = repository.startFromTemplate(CatalogueIds.WORKOUT_TEMPLATE_1.asUuid())
+        val sessionDao = database.workoutSessionDao()
+        val pullUps = sessionDao.getExercises(sessionDao.getBlocks(sessionId.toString())[1].id).first()
+        val template = requireNotNull(database.workoutTemplateDao().get(CatalogueIds.WORKOUT_TEMPLATE_1))
+        database.workoutTemplateDao().update(template.copy(catalogVersion = 0, name = "Old template"))
+
+        CatalogueSeeder(database).seed()
+
+        val storedSession = requireNotNull(sessionDao.getById(sessionId.toString()))
+        assertEquals("Workout template 1", storedSession.name)
+        assertEquals("Pull-ups", requireNotNull(sessionDao.getExercise(pullUps.id)).exerciseNameSnapshot)
+        assertEquals(1, requireNotNull(database.workoutTemplateDao().get(CatalogueIds.WORKOUT_TEMPLATE_1)).catalogVersion)
+    }
+
+    @Test
+    fun blankSessionCanBeRecoveredAsInProgress() = runBlocking {
+        val sessionId = repository.startBlank(Instant.parse("2026-01-01T10:00:00Z"))
+
+        val active = repository.observeActiveSession().first()
+        val blocks = database.workoutSessionDao().getBlocks(sessionId.toString())
+
+        assertEquals(sessionId, active?.id)
+        assertNull(active?.templateId)
+        assertEquals(1, active?.currentRoundNumber)
+        assertEquals(listOf("WARMUP", "SUPERSET"), blocks.map { it.type })
+        assertEquals(listOf(1, 3), blocks.map { it.rounds })
+        assertTrue(blocks.all { database.workoutSessionDao().getExercises(it.id).isEmpty() })
+        assertEquals(blocks.first().id, active?.currentBlockId.toString())
+    }
+
+    @Test
+    fun unfinishedSessionPositionResultsAndChangesSurviveDatabaseReopen() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val databaseName = "workout-recovery-${UUID.randomUUID()}.db"
+        context.deleteDatabase(databaseName)
+        val firstOpen = Room.databaseBuilder(context, AppDatabase::class.java, databaseName)
+            .allowMainThreadQueries()
+            .build()
+        try {
+            CatalogueSeeder(firstOpen).seed()
+            val firstRepository = RoomWorkoutSessionRepository(firstOpen)
+            val sessionId = firstRepository.startFromTemplate(CatalogueIds.WORKOUT_TEMPLATE_1.asUuid())
+            val expectedBlocks = firstOpen.workoutSessionDao().getBlocks(sessionId.toString())
+            val strengthBlock = expectedBlocks[1]
+            val pullUps = firstOpen.workoutSessionDao().getExercises(strengthBlock.id).first()
+            firstRepository.savePosition(
+                sessionId,
+                strengthBlock.id.asUuid(),
+                roundNumber = 2,
+                exerciseId = pullUps.id.asUuid(),
+            )
+            firstRepository.recordResult(
+                pullUps.id.asUuid(),
+                2,
+                SetResultInput(actualReps = 9, actualWeightKg = 5.0, isCompleted = true),
+            )
+            firstRepository.updateTarget(pullUps.id.asUuid(), ExerciseTarget(reps = 9, weightKg = 5.0))
+            firstRepository.changeRoundCount(strengthBlock.id.asUuid(), 4, confirmDiscardResults = false)
+            val addedExerciseId = firstRepository.addExercise(
+                sessionId,
+                strengthBlock.id.asUuid(),
+                CatalogueIds.LATERAL_RAISES.asUuid(),
+                currentRoundNumber = 2,
+            )
+            val activeExerciseIds = firstOpen.workoutSessionDao().getExercises(strengthBlock.id)
+                .filter { it.isActive }.map { it.id.asUuid() }
+            val expectedExerciseOrder = listOf(addedExerciseId, pullUps.id.asUuid()) +
+                activeExerciseIds.filterNot { it == addedExerciseId || it == pullUps.id.asUuid() }
+            firstRepository.reorderExercises(
+                strengthBlock.id.asUuid(),
+                expectedExerciseOrder,
+            )
+            firstOpen.close()
+
+            val reopened = Room.databaseBuilder(context, AppDatabase::class.java, databaseName)
+                .allowMainThreadQueries()
+                .build()
+            try {
+                val recovered = RoomWorkoutSessionRepository(reopened).observeActiveSession().first()
+                assertEquals(sessionId, recovered?.id)
+                val session = requireNotNull(reopened.workoutSessionDao().getById(sessionId.toString()))
+                assertEquals(strengthBlock.id, session.currentBlockId)
+                assertEquals(2, session.currentRoundNumber)
+                assertEquals(pullUps.id, session.currentExerciseId)
+                val recoveredBlocks = reopened.workoutSessionDao().getBlocks(sessionId.toString())
+                assertEquals(expectedBlocks.first().id, recoveredBlocks.first().id)
+                assertEquals(4, recoveredBlocks[1].rounds)
+                val exercises = reopened.workoutSessionDao().getExercises(strengthBlock.id)
+                assertEquals(expectedExerciseOrder.map(UUID::toString), exercises.filter { it.isActive }.map { it.id })
+                val recoveredPullUps = requireNotNull(reopened.workoutSessionDao().getExercise(pullUps.id))
+                assertEquals("Pull-ups", recoveredPullUps.exerciseNameSnapshot)
+                assertEquals(9, recoveredPullUps.targetReps)
+                assertEquals(9, reopened.workoutSessionDao().getResult(pullUps.id, 2)?.actualReps)
+                assertTrue(reopened.workoutSessionDao().getResult(pullUps.id, 2)?.isCompleted == true)
+                assertEquals(2, requireNotNull(reopened.workoutSessionDao().getExercise(addedExerciseId.toString())).firstRound)
+            } finally {
+                reopened.close()
+            }
+        } finally {
+            if (firstOpen.isOpen) firstOpen.close()
+            context.deleteDatabase(databaseName)
+        }
+    }
+
+    @Test
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    fun repeatedStartTapCreatesOnlyOneSession() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        try {
+            val viewModel = TemplateSelectionViewModel(
+                templateRepository = RoomWorkoutTemplateRepository(database),
+                sessionRepository = repository,
+                startWorkoutFromTemplate = StartWorkoutFromTemplate(repository),
+                startBlankWorkout = StartBlankWorkout(repository),
+            )
+
+            viewModel.startBlank()
+            viewModel.startBlank()
+            advanceUntilIdle()
+
+            assertEquals(1, database.workoutSessionDao().observeActiveSessions().first().size)
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
+    private fun String.asUuid() = java.util.UUID.fromString(this)
+}
