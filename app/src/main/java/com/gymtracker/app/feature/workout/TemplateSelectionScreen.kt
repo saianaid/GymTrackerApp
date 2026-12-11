@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -72,24 +73,37 @@ fun TemplateSelectionScreen(
             items(state.templates, key = { it.id.toString() }) { template ->
                 Card(
                     modifier = Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                 ) {
                     Column(
                         modifier = Modifier.padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
-                        Text(template.name, style = MaterialTheme.typography.titleMedium)
+                        Text(template.name, style = MaterialTheme.typography.titleLarge)
                         Text(
                             template.description ?: "${template.blocks.size} workout sections",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
+                        val warmups = template.blocks.count { it.type == com.gymtracker.app.domain.model.WorkoutBlockType.WARMUP }
+                        val supersets = template.blocks.count { it.type == com.gymtracker.app.domain.model.WorkoutBlockType.SUPERSET }
+                        val exercises = template.blocks.sumOf { it.exercises.size }
+                        Text(
+                            buildList {
+                                if (warmups > 0) add("$warmups warm-up${if (warmups == 1) "" else "s"}")
+                                add("$supersets superset${if (supersets == 1) "" else "s"}")
+                                add("$exercises exercises")
+                                add("Optional cardio")
+                            }.joinToString("  ·  "),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                         Button(
                             onClick = { onStartTemplate(template) },
                             enabled = !state.isStarting,
-                            modifier = Modifier.testTag("start-template-${template.id}"),
+                            modifier = Modifier.fillMaxWidth().height(52.dp).testTag("start-template-${template.id}"),
                         ) {
-                            Text("Start this workout")
+                            Text(if (state.isStarting) "Starting workout…" else "Start this workout")
                         }
                     }
                 }
@@ -114,6 +128,7 @@ fun TemplateSelectionScreen(
                             enabled = !state.isStarting,
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .height(52.dp)
                                 .testTag("start-blank-workout"),
                         ) {
                             Text("Start blank workout")

@@ -60,7 +60,17 @@ interface WorkoutSessionRepository {
         durationSeconds: Int,
     ): UUID
 
+    suspend fun updateCardioEntry(entryId: UUID, activityType: CardioActivityType, durationSeconds: Int)
+
+    suspend fun deleteCardioEntry(entryId: UUID)
+
     suspend fun completeSession(sessionId: UUID, completedAt: Instant = Instant.now())
+
+    suspend fun saveSessionForLater(sessionId: UUID)
+
+    suspend fun resumeSession(sessionId: UUID)
+
+    suspend fun discardSession(sessionId: UUID)
 
     suspend fun abandonSession(sessionId: UUID)
 }

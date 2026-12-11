@@ -36,7 +36,7 @@ import com.gymtracker.app.data.local.entity.WorkoutTemplateEntity
         SetResultComponentEntity::class,
         CardioEntryEntity::class,
     ],
-    version = 2,
+    version = 3,
     exportSchema = true,
 )
 abstract class AppDatabase : RoomDatabase() {

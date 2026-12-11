@@ -12,17 +12,17 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 object GymTrackerColors {
-    val background = Color(0xFF101214)
-    val surface = Color(0xFF1B1F22)
-    val elevatedSurface = Color(0xFF292F32)
-    val primaryText = Color(0xFFF4F6F2)
-    val secondaryText = Color(0xFF929B9D)
-    val mutedText = Color(0xFF687174)
-    val accent = Color(0xFFD9FF38)
-    val success = Color(0xFF80D65A)
-    val warning = Color(0xFFF5B942)
+    val background = Color(0xFF101210)
+    val surface = Color(0xFF191D19)
+    val elevatedSurface = Color(0xFF222722)
+    val primaryText = Color(0xFFF2F4EE)
+    val secondaryText = Color(0xFF969D93)
+    val mutedText = Color(0xFF687066)
+    val accent = Color(0xFFC5F36B)
+    val success = Color(0xFF69D6A0)
+    val warning = Color(0xFFF0B85A)
     val error = Color(0xFFF16D6D)
-    val divider = Color(0xFF303638)
+    val divider = Color(0xFF343B32)
 }
 
 private val DarkColorScheme = darkColorScheme(

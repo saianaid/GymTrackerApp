@@ -19,14 +19,14 @@ interface WorkoutSessionDao {
     @Query(
         """
         SELECT * FROM workout_sessions
-        WHERE status = 'IN_PROGRESS'
+        WHERE status IN ('IN_PROGRESS', 'SAVED_INCOMPLETE')
         ORDER BY startedAt DESC
         LIMIT 1
         """,
     )
     fun observeActive(): Flow<WorkoutSessionEntity?>
 
-    @Query("SELECT * FROM workout_sessions WHERE status = 'IN_PROGRESS' ORDER BY startedAt DESC")
+    @Query("SELECT * FROM workout_sessions WHERE status IN ('IN_PROGRESS', 'SAVED_INCOMPLETE') ORDER BY startedAt DESC")
     fun observeActiveSessions(): Flow<List<WorkoutSessionEntity>>
 
     @Query("SELECT * FROM workout_sessions ORDER BY startedAt DESC")
@@ -67,6 +67,12 @@ interface WorkoutSessionDao {
 
     @Query("SELECT * FROM cardio_entries WHERE sessionId = :sessionId ORDER BY sortOrder")
     suspend fun getCardioEntries(sessionId: String): List<CardioEntryEntity>
+
+    @Query("SELECT * FROM cardio_entries WHERE sessionId = :sessionId ORDER BY sortOrder")
+    fun observeCardioEntries(sessionId: String): Flow<List<CardioEntryEntity>>
+
+    @Query("SELECT * FROM cardio_entries WHERE id = :entryId")
+    suspend fun getCardioEntry(entryId: String): CardioEntryEntity?
 
     @Query("SELECT MAX(sortOrder) FROM cardio_entries WHERE sessionId = :sessionId")
     suspend fun getLastCardioSortOrder(sessionId: String): Int?
@@ -115,6 +121,27 @@ interface WorkoutSessionDao {
 
     @Query("UPDATE session_blocks SET rounds = :roundCount WHERE id = :blockId")
     suspend fun updateBlockRounds(blockId: String, roundCount: Int)
+
+    @Query("DELETE FROM set_results WHERE sessionExerciseId IN (SELECT exercise.id FROM session_exercises AS exercise INNER JOIN session_blocks AS block ON block.id = exercise.blockId WHERE block.sessionId = :sessionId)")
+    suspend fun deleteResultsForSession(sessionId: String)
+
+    @Query("DELETE FROM session_exercise_components WHERE sessionExerciseId IN (SELECT exercise.id FROM session_exercises AS exercise INNER JOIN session_blocks AS block ON block.id = exercise.blockId WHERE block.sessionId = :sessionId)")
+    suspend fun deleteExerciseComponentsForSession(sessionId: String)
+
+    @Query("DELETE FROM session_exercises WHERE blockId IN (SELECT id FROM session_blocks WHERE sessionId = :sessionId)")
+    suspend fun deleteExercisesForSession(sessionId: String)
+
+    @Query("DELETE FROM session_blocks WHERE sessionId = :sessionId")
+    suspend fun deleteBlocksForSession(sessionId: String)
+
+    @Query("DELETE FROM cardio_entries WHERE sessionId = :sessionId")
+    suspend fun deleteCardioForSession(sessionId: String)
+
+    @Query("DELETE FROM cardio_entries WHERE id = :entryId")
+    suspend fun deleteCardioEntry(entryId: String)
+
+    @Query("DELETE FROM workout_sessions WHERE id = :sessionId")
+    suspend fun deleteSession(sessionId: String)
 
     @Query(
         """
@@ -243,4 +270,7 @@ interface WorkoutSessionDao {
 
     @Update
     suspend fun updateBlock(block: SessionBlockEntity)
+
+    @Update
+    suspend fun updateCardioEntry(entry: CardioEntryEntity)
 }

@@ -37,6 +37,10 @@ class ActiveWorkoutViewModel @Inject constructor(
     private val pendingRoundCountConfirmation = MutableStateFlow<UUID?>(null)
     private val errorMessage = MutableStateFlow<String?>(null)
 
+    init {
+        perform { sessionRepository.resumeSession(sessionId) }
+    }
+
     val session: StateFlow<WorkoutSessionStructure?> = sessionRepository.observeSessionStructure(sessionId)
         .stateIn(
             scope = viewModelScope,
@@ -64,7 +68,7 @@ class ActiveWorkoutViewModel @Inject constructor(
     val pendingRoundConfirmation: StateFlow<UUID?> = pendingRoundCountConfirmation
     val error: StateFlow<String?> = errorMessage
 
-    fun savePosition(blockId: UUID, round: Int, exerciseId: UUID?) {
+    fun savePosition(blockId: UUID?, round: Int, exerciseId: UUID?) {
         perform {
             sessionRepository.savePosition(sessionId, blockId, round, exerciseId)
         }
@@ -72,6 +76,101 @@ class ActiveWorkoutViewModel @Inject constructor(
 
     fun record(exerciseId: UUID, round: Int, result: SetResultInput) {
         perform { sessionRepository.recordResult(exerciseId, round, result) }
+    }
+
+    fun markComplete(
+        exerciseId: UUID,
+        round: Int,
+        result: SetResultInput,
+        nextBlockId: UUID?,
+        nextRound: Int,
+        nextExerciseId: UUID?,
+        onSaved: () -> Unit,
+    ) {
+        viewModelScope.launch {
+            operationMutex.withLock {
+                try {
+                    errorMessage.value = null
+                    sessionRepository.recordResult(exerciseId, round, result.copy(isCompleted = true, isSkipped = false))
+                    if (nextBlockId != null) {
+                        sessionRepository.savePosition(sessionId, nextBlockId, nextRound, nextExerciseId)
+                    }
+                    onSaved()
+                } catch (cancellation: CancellationException) {
+                    throw cancellation
+                } catch (exception: Exception) {
+                    errorMessage.value = exception.message ?: "Could not complete this exercise."
+                }
+            }
+        }
+    }
+
+    fun skipAndAdvance(
+        exerciseId: UUID,
+        round: Int,
+        nextBlockId: UUID?,
+        nextRound: Int,
+        nextExerciseId: UUID?,
+        onSaved: () -> Unit,
+    ) {
+        viewModelScope.launch {
+            operationMutex.withLock {
+                try {
+                    errorMessage.value = null
+                    val current = session.value?.blocks?.asSequence()
+                        ?.flatMap { it.exercises.asSequence() }
+                        ?.firstOrNull { it.id == exerciseId }
+                        ?.results?.firstOrNull { it.roundNumber == round }
+                    sessionRepository.recordResult(
+                        exerciseId,
+                        round,
+                        SetResultInput(
+                            actualReps = current?.actualReps,
+                            actualDurationSeconds = current?.actualDurationSeconds,
+                            actualWeightKg = current?.actualWeightKg,
+                            componentDurationsSeconds = current?.componentDurationsSeconds.orEmpty(),
+                            isSkipped = true,
+                        ),
+                    )
+                    if (nextBlockId != null) {
+                        sessionRepository.savePosition(sessionId, nextBlockId, nextRound, nextExerciseId)
+                    }
+                    onSaved()
+                } catch (cancellation: CancellationException) {
+                    throw cancellation
+                } catch (exception: Exception) {
+                    errorMessage.value = exception.message ?: "Could not skip this exercise."
+                }
+            }
+        }
+    }
+
+    fun addCardio(type: com.gymtracker.app.domain.model.CardioActivityType, minutes: Int) {
+        perform { sessionRepository.addCardioEntry(sessionId, type, minutes * 60) }
+    }
+
+    fun editCardio(id: UUID, type: com.gymtracker.app.domain.model.CardioActivityType, minutes: Int) {
+        perform { sessionRepository.updateCardioEntry(id, type, minutes * 60) }
+    }
+
+    fun deleteCardio(id: UUID) {
+        perform { sessionRepository.deleteCardioEntry(id) }
+    }
+
+    fun complete(onCompleted: () -> Unit) {
+        viewModelScope.launch {
+            operationMutex.withLock {
+                try {
+                    errorMessage.value = null
+                    sessionRepository.completeSession(sessionId)
+                    onCompleted()
+                } catch (cancellation: CancellationException) {
+                    throw cancellation
+                } catch (exception: Exception) {
+                    errorMessage.value = exception.message ?: "Could not complete this workout."
+                }
+            }
+        }
     }
 
     fun skip(exerciseId: UUID, round: Int) {
@@ -129,6 +228,37 @@ class ActiveWorkoutViewModel @Inject constructor(
 
     fun clearError() {
         errorMessage.value = null
+    }
+
+    fun saveForLater(onSaved: () -> Unit) {
+        viewModelScope.launch {
+            operationMutex.withLock {
+                try {
+                    errorMessage.value = null
+                    sessionRepository.saveSessionForLater(sessionId)
+                    onSaved()
+                } catch (cancellation: CancellationException) {
+                    throw cancellation
+                } catch (exception: Exception) {
+                    errorMessage.value = exception.message ?: "Could not save this workout for later."
+                }
+            }
+        }
+    }
+
+    fun discard(onDiscarded: () -> Unit) {
+        viewModelScope.launch {
+            operationMutex.withLock {
+                try {
+                    sessionRepository.discardSession(sessionId)
+                    onDiscarded()
+                } catch (cancellation: CancellationException) {
+                    throw cancellation
+                } catch (exception: Exception) {
+                    errorMessage.value = exception.message ?: "Could not discard this workout."
+                }
+            }
+        }
     }
 
     private fun perform(operation: suspend () -> Unit) {

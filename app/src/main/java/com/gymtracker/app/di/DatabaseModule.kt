@@ -20,6 +20,13 @@ private val MIGRATION_1_2 = object : Migration(1, 2) {
     }
 }
 
+private val MIGRATION_2_3 = object : Migration(2, 3) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        // Status is stored as text. Existing in-progress sessions remain resumable;
+        // SAVED_INCOMPLETE is introduced as a new value when the user saves one.
+    }
+}
+
 @Module
 @InstallIn(SingletonComponent::class)
 object DatabaseModule {
@@ -32,6 +39,7 @@ object DatabaseModule {
             "gym_tracker.db",
         )
             .addMigrations(MIGRATION_1_2)
+            .addMigrations(MIGRATION_2_3)
             .setQueryExecutor(Executors.newFixedThreadPool(2))
             .setTransactionExecutor(Executors.newSingleThreadExecutor())
             .build()

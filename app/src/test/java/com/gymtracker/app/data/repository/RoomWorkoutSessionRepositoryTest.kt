@@ -419,6 +419,7 @@ class RoomWorkoutSessionRepositoryTest {
             CatalogueSeeder(firstOpen).seed()
             val firstRepository = RoomWorkoutSessionRepository(firstOpen)
             val sessionId = firstRepository.startFromTemplate(CatalogueIds.WORKOUT_TEMPLATE_1.asUuid())
+            firstRepository.addCardioEntry(sessionId, CardioActivityType.ELLIPTICAL, 720)
             val expectedBlocks = firstOpen.workoutSessionDao().getBlocks(sessionId.toString())
             val strengthBlock = expectedBlocks[1]
             val pullUps = firstOpen.workoutSessionDao().getExercises(strengthBlock.id).first()
@@ -435,6 +436,12 @@ class RoomWorkoutSessionRepositoryTest {
             )
             firstRepository.updateTarget(pullUps.id.asUuid(), ExerciseTarget(reps = 9, weightKg = 5.0))
             firstRepository.changeRoundCount(strengthBlock.id.asUuid(), 4, confirmDiscardResults = false)
+            val savedExercise = firstOpen.workoutSessionDao().getExercises(strengthBlock.id).first()
+            firstRepository.recordResult(
+                savedExercise.id.asUuid(),
+                2,
+                SetResultInput(actualReps = 9, actualWeightKg = 5.0, isCompleted = true),
+            )
             val addedExerciseId = firstRepository.addExercise(
                 sessionId,
                 strengthBlock.id.asUuid(),
@@ -449,14 +456,19 @@ class RoomWorkoutSessionRepositoryTest {
                 strengthBlock.id.asUuid(),
                 expectedExerciseOrder,
             )
+            firstRepository.saveSessionForLater(sessionId)
             firstOpen.close()
 
             val reopened = Room.databaseBuilder(context, AppDatabase::class.java, databaseName)
                 .allowMainThreadQueries()
                 .build()
             try {
-                val recovered = RoomWorkoutSessionRepository(reopened).observeActiveSession().first()
+                val reopenedRepository = RoomWorkoutSessionRepository(reopened)
+                val recovered = reopenedRepository.observeActiveSession().first()
                 assertEquals(sessionId, recovered?.id)
+                assertEquals(com.gymtracker.app.domain.model.SessionStatus.SAVED_INCOMPLETE, recovered?.status)
+                val recoveredStructure = reopenedRepository.observeSessionStructure(sessionId).first()
+                assertEquals(720, recoveredStructure?.cardioEntries?.single()?.durationSeconds)
                 val session = requireNotNull(reopened.workoutSessionDao().getById(sessionId.toString()))
                 assertEquals(strengthBlock.id, session.currentBlockId)
                 assertEquals(2, session.currentRoundNumber)
@@ -472,12 +484,82 @@ class RoomWorkoutSessionRepositoryTest {
                 assertEquals(9, reopened.workoutSessionDao().getResult(pullUps.id, 2)?.actualReps)
                 assertTrue(reopened.workoutSessionDao().getResult(pullUps.id, 2)?.isCompleted == true)
                 assertEquals(2, requireNotNull(reopened.workoutSessionDao().getExercise(addedExerciseId.toString())).firstRound)
+                assertEquals(9, reopened.workoutSessionDao().getResult(pullUps.id, 2)?.actualReps)
+                reopenedRepository.resumeSession(sessionId)
+                assertEquals(
+                    com.gymtracker.app.domain.model.SessionStatus.IN_PROGRESS,
+                    reopenedRepository.observeActiveSession().first()?.status,
+                )
             } finally {
                 reopened.close()
             }
         } finally {
             if (firstOpen.isOpen) firstOpen.close()
             context.deleteDatabase(databaseName)
+        }
+    }
+
+    @Test
+    fun discardingAnUnfinishedSessionDeletesOnlyItsOwnedRecords() = runBlocking {
+        val unfinishedId = repository.startFromTemplate(CatalogueIds.WORKOUT_TEMPLATE_1.asUuid())
+        val otherId = repository.startBlank()
+        val completedId = repository.startFromTemplate(CatalogueIds.WORKOUT_TEMPLATE_1.asUuid())
+        repository.completeSession(completedId)
+
+        val dao = database.workoutSessionDao()
+        val block = dao.getBlocks(unfinishedId.toString())[1]
+        val exercise = dao.getExercises(block.id).first()
+        repository.recordResult(
+            exercise.id.asUuid(),
+            1,
+            SetResultInput(actualReps = 12, isCompleted = true),
+        )
+        repository.addCardioEntry(unfinishedId, CardioActivityType.SPINNING, 300)
+        val templateBefore = database.workoutTemplateDao().get(CatalogueIds.WORKOUT_TEMPLATE_1)
+
+        repository.discardSession(unfinishedId)
+
+        assertNull(dao.getById(unfinishedId.toString()))
+        assertNotNull(dao.getById(otherId.toString()))
+        assertEquals(com.gymtracker.app.domain.model.SessionStatus.COMPLETED.name, dao.getById(completedId.toString())?.status)
+        assertTrue(dao.getBlocks(unfinishedId.toString()).isEmpty())
+        assertEquals(templateBefore, database.workoutTemplateDao().get(CatalogueIds.WORKOUT_TEMPLATE_1))
+        assertEquals(2, repository.observeSessions().first().size)
+    }
+
+    @Test
+    fun cardioCanBeEditedAndCompletionPreservesResultsAndMakesSessionReadOnly() = runBlocking {
+        val sessionId = repository.startFromTemplate(CatalogueIds.WORKOUT_TEMPLATE_1.asUuid())
+        val dao = database.workoutSessionDao()
+        val strength = dao.getBlocks(sessionId.toString()).first { it.type == "SUPERSET" }
+        val exercise = dao.getExercises(strength.id).first()
+        repository.recordResult(exercise.id.asUuid(), 1, SetResultInput(actualReps = 8, isSkipped = true))
+        val cardioId = repository.addCardioEntry(sessionId, CardioActivityType.ELLIPTICAL, 600)
+        repository.updateCardioEntry(cardioId, CardioActivityType.SPINNING, 900)
+        assertEquals("SPINNING", dao.getCardioEntry(cardioId.toString())?.activityType)
+        assertEquals(900, dao.getCardioEntry(cardioId.toString())?.durationSeconds)
+        val deletedCardioId = repository.addCardioEntry(sessionId, CardioActivityType.ELLIPTICAL, 300)
+        repository.deleteCardioEntry(deletedCardioId)
+        assertNull(dao.getCardioEntry(deletedCardioId.toString()))
+
+        repository.completeSession(sessionId)
+        val completed = repository.observeSessions().first().first { it.id == sessionId }
+        assertEquals(com.gymtracker.app.domain.model.SessionStatus.COMPLETED, completed.status)
+        val structure = repository.observeSessionStructure(sessionId).first()!!
+        assertEquals(CardioActivityType.SPINNING, structure.cardioEntries.single().activityType)
+        assertEquals(900, structure.cardioEntries.single().durationSeconds)
+        assertTrue(structure.blocks.flatMap { it.exercises }.first { it.id == exercise.id.asUuid() }.results.single().isSkipped)
+        try {
+            repository.resumeSession(sessionId)
+            throw AssertionError("Completed sessions must not resume")
+        } catch (_: IllegalStateException) {
+            // Expected: completed workouts are read only.
+        }
+        try {
+            repository.deleteCardioEntry(cardioId)
+            throw AssertionError("Completed cardio must not be editable")
+        } catch (_: IllegalStateException) {
+            // Expected: completed workouts are read only.
         }
     }
 

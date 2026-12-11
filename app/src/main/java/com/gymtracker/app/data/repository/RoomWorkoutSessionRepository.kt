@@ -46,9 +46,12 @@ class RoomWorkoutSessionRepository @Inject constructor(
             database.workoutSessionDao().observeById(sessionId.toString()),
             database.workoutSessionDao().observeResultsForSession(sessionId.toString()),
             database.workoutSessionDao().observeResultComponentsForSession(sessionId.toString()),
-        ) { entity, resultRows, componentRows ->
-            Triple(entity, resultRows, componentRows)
-        }.mapLatest { (entity, resultRows, componentRows) ->
+            database.workoutSessionDao().observeCardioEntries(sessionId.toString()),
+        ) { entity, resultRows, componentRows, cardioRows ->
+            Triple(entity, resultRows, componentRows to cardioRows)
+        }.mapLatest { (entity, resultRows, relatedRows) ->
+            val componentRows = relatedRows.first
+            val cardioRows = relatedRows.second
             entity?.let { session ->
                 database.withTransaction {
                     val dao = database.workoutSessionDao()
@@ -89,7 +92,19 @@ class RoomWorkoutSessionRepository @Inject constructor(
                                 },
                         )
                     }
-                    WorkoutSessionStructure(session.toDomain(), blocks)
+                    WorkoutSessionStructure(
+                        session.toDomain(),
+                        blocks,
+                        cardioRows.map { row ->
+                            com.gymtracker.app.domain.model.CardioEntry(
+                                id = UUID.fromString(row.id),
+                                sessionId = UUID.fromString(row.sessionId),
+                                activityType = CardioActivityType.valueOf(row.activityType),
+                                durationSeconds = row.durationSeconds,
+                                sortOrder = row.sortOrder,
+                            )
+                        },
+                    )
                 }
             }
         }
@@ -489,7 +504,7 @@ class RoomWorkoutSessionRepository @Inject constructor(
         activityType: CardioActivityType,
         durationSeconds: Int,
     ): UUID {
-        require(durationSeconds >= 0) { "Cardio duration cannot be negative." }
+        require(durationSeconds > 0) { "Cardio duration must be greater than zero." }
         return database.withTransaction {
             val dao = database.workoutSessionDao()
             val session = requireNotNull(dao.getById(sessionId.toString())) { "Workout session $sessionId was not found." }
@@ -511,6 +526,31 @@ class RoomWorkoutSessionRepository @Inject constructor(
         }
     }
 
+    override suspend fun updateCardioEntry(
+        entryId: UUID,
+        activityType: CardioActivityType,
+        durationSeconds: Int,
+    ) {
+        require(durationSeconds > 0) { "Cardio duration must be greater than zero." }
+        database.withTransaction {
+            val dao = database.workoutSessionDao()
+            val entry = requireNotNull(dao.getCardioEntry(entryId.toString())) { "Cardio entry $entryId was not found." }
+            val session = requireNotNull(dao.getById(entry.sessionId))
+            check(session.status == SessionStatus.IN_PROGRESS.name) { "Cardio can only be edited during a workout." }
+            dao.updateCardioEntry(entry.copy(activityType = activityType.name, durationSeconds = durationSeconds))
+        }
+    }
+
+    override suspend fun deleteCardioEntry(entryId: UUID) {
+        database.withTransaction {
+            val dao = database.workoutSessionDao()
+            val entry = requireNotNull(dao.getCardioEntry(entryId.toString())) { "Cardio entry $entryId was not found." }
+            val session = requireNotNull(dao.getById(entry.sessionId))
+            check(session.status == SessionStatus.IN_PROGRESS.name) { "Cardio can only be deleted during a workout." }
+            dao.deleteCardioEntry(entryId.toString())
+        }
+    }
+
     override suspend fun completeSession(sessionId: UUID, completedAt: Instant) {
         database.withTransaction {
             val dao = database.workoutSessionDao()
@@ -522,6 +562,53 @@ class RoomWorkoutSessionRepository @Inject constructor(
                     completedAt = completedAt.toEpochMilli(),
                 ),
             )
+        }
+    }
+
+    override suspend fun saveSessionForLater(sessionId: UUID) {
+        database.withTransaction {
+            val dao = database.workoutSessionDao()
+            val session = requireNotNull(dao.getById(sessionId.toString())) { "Workout session $sessionId was not found." }
+            check(session.status == SessionStatus.IN_PROGRESS.name ||
+                session.status == SessionStatus.SAVED_INCOMPLETE.name) {
+                "Only an unfinished session can be saved for later."
+            }
+            if (session.status != SessionStatus.SAVED_INCOMPLETE.name) {
+                dao.updateSession(session.copy(status = SessionStatus.SAVED_INCOMPLETE.name))
+            }
+        }
+    }
+
+    override suspend fun resumeSession(sessionId: UUID) {
+        database.withTransaction {
+            val dao = database.workoutSessionDao()
+            val session = requireNotNull(dao.getById(sessionId.toString())) { "Workout session $sessionId was not found." }
+            check(session.status == SessionStatus.IN_PROGRESS.name ||
+                session.status == SessionStatus.SAVED_INCOMPLETE.name) {
+                "Only an unfinished session can be resumed."
+            }
+            if (session.status != SessionStatus.IN_PROGRESS.name) {
+                dao.updateSession(session.copy(status = SessionStatus.IN_PROGRESS.name))
+            }
+        }
+    }
+
+    override suspend fun discardSession(sessionId: UUID) {
+        database.withTransaction {
+            val dao = database.workoutSessionDao()
+            val session = requireNotNull(dao.getById(sessionId.toString())) { "Workout session $sessionId was not found." }
+            check(session.status == SessionStatus.IN_PROGRESS.name ||
+                session.status == SessionStatus.SAVED_INCOMPLETE.name) {
+                "Only an unfinished session can be discarded."
+            }
+            // Delete explicitly in dependency order. Exercise/block rows are session-owned
+            // snapshots and their restrictive FK prevents accidental template deletion.
+            dao.deleteResultsForSession(sessionId.toString())
+            dao.deleteExerciseComponentsForSession(sessionId.toString())
+            dao.deleteExercisesForSession(sessionId.toString())
+            dao.deleteCardioForSession(sessionId.toString())
+            dao.deleteBlocksForSession(sessionId.toString())
+            dao.deleteSession(sessionId.toString())
         }
     }
 

@@ -20,6 +20,7 @@ data class WorkoutSession(
 data class WorkoutSessionStructure(
     val session: WorkoutSession,
     val blocks: List<WorkoutSessionBlock>,
+    val cardioEntries: List<CardioEntry> = emptyList(),
 )
 
 data class WorkoutSessionBlock(
@@ -46,6 +47,7 @@ data class WorkoutSessionExercise(
 
 enum class SessionStatus {
     IN_PROGRESS,
+    SAVED_INCOMPLETE,
     COMPLETED,
     ABANDONED,
 }
@@ -88,5 +90,5 @@ data class CardioEntry(
 
 enum class CardioActivityType(val displayName: String) {
     ELLIPTICAL("Elliptical"),
-    SPINNING("Spinning / stationary bike"),
+    SPINNING("Spinning"),
 }

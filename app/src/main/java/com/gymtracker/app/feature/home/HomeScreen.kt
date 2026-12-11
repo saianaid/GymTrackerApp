@@ -18,7 +18,13 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
@@ -32,7 +38,21 @@ fun HomeScreen(
     onOpenHistory: () -> Unit,
     onOpenExerciseLibrary: () -> Unit,
     onResumeSession: (WorkoutSession) -> Unit,
+    onSaveForLater: (WorkoutSession) -> Unit = {},
+    onDiscard: (WorkoutSession) -> Unit = {},
 ) {
+    var discardSession by remember { mutableStateOf<WorkoutSession?>(null) }
+    discardSession?.let { session ->
+        AlertDialog(
+            onDismissRequest = { discardSession = null },
+            title = { Text("Discard unfinished workout?") },
+            text = { Text("${session.name ?: "Blank workout"} and its recorded results will be permanently deleted.") },
+            confirmButton = {
+                TextButton(onClick = { onDiscard(session); discardSession = null }) { Text("Discard workout") }
+            },
+            dismissButton = { TextButton(onClick = { discardSession = null }) { Text("Cancel") } },
+        )
+    }
     Scaffold(
         modifier = Modifier.fillMaxSize(),
         topBar = { TopAppBar(title = { Text("Gym Tracker") }) },
@@ -60,7 +80,7 @@ fun HomeScreen(
             }
             if (state.activeSessions.isNotEmpty()) {
                 item {
-                    Text("Workouts in progress", style = MaterialTheme.typography.titleMedium)
+                    Text("Unfinished workouts", style = MaterialTheme.typography.titleMedium)
                 }
                 items(state.activeSessions, key = { it.id.toString() }) { session ->
                     Card(
@@ -74,12 +94,18 @@ fun HomeScreen(
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             Text(session.name ?: "Blank workout", style = MaterialTheme.typography.titleSmall)
-                            Text("In progress", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodySmall)
+                            val saved = session.status == com.gymtracker.app.domain.model.SessionStatus.SAVED_INCOMPLETE
+                            Text(if (saved) "Saved for later" else "Active workout", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodySmall)
                             OutlinedButton(
                                 onClick = { onResumeSession(session) },
                                 modifier = Modifier.testTag("resume-${session.id}"),
-                            ) {
-                                Text("Resume workout")
+                            ) { Text("Resume workout") }
+                            androidx.compose.foundation.layout.Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                androidx.compose.material3.TextButton(
+                                    onClick = { onSaveForLater(session) },
+                                    enabled = !saved,
+                                ) { Text("Save for later") }
+                                androidx.compose.material3.TextButton(onClick = { discardSession = session }) { Text("Discard") }
                             }
                         }
                     }
