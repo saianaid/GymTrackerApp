@@ -2,6 +2,16 @@ package com.gymtracker.app.navigation
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import android.widget.Toast
+import java.time.LocalDateTime
+import java.time.format.DateTimeFormatter
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavType
@@ -136,8 +146,21 @@ fun AppNavHost() {
             composable("workout-history") {
                 val viewModel: WorkoutHistoryViewModel = hiltViewModel()
                 val sessions = viewModel.sessions.collectAsStateWithLifecycle().value
+                val structures = viewModel.structures.collectAsStateWithLifecycle().value
+                val context = LocalContext.current
+                var csvToSave by remember { mutableStateOf<String?>(null) }
+                val saveCsv = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
+                    val content = csvToSave
+                    if (uri != null && content != null) {
+                        runCatching { requireNotNull(context.contentResolver.openOutputStream(uri)).bufferedWriter().use { it.write(content) } }
+                            .onSuccess { Toast.makeText(context, "Workout history exported", Toast.LENGTH_SHORT).show() }
+                            .onFailure { Toast.makeText(context, "Could not export workout history", Toast.LENGTH_LONG).show() }
+                    }
+                    csvToSave = null
+                }
                 WorkoutHistoryScreen(
                     sessions = sessions,
+                    structures = structures,
                     onResume = { session ->
                         if (session.status == SessionStatus.COMPLETED) {
                             navController.navigate("workout-summary/${session.id}") { launchSingleTop = true }
@@ -146,6 +169,15 @@ fun AppNavHost() {
                     onBack = { navController.popBackStack() },
                     onSaveForLater = viewModel::saveForLater,
                     onDiscard = viewModel::discard,
+                    onDelete = viewModel::delete,
+                    onClear = viewModel::clearHistory,
+                    onExport = { ids ->
+                        viewModel.exportCsv(ids) { csv ->
+                            csvToSave = csv
+                            val stamp = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss"))
+                            saveCsv.launch("GymTracker_History_$stamp.csv")
+                        }
+                    },
                 )
             }
             composable(
@@ -156,6 +188,10 @@ fun AppNavHost() {
                 WorkoutSummaryScreen(
                     structure = viewModel.structure.collectAsStateWithLifecycle().value,
                     onBack = { navController.popBackStack() },
+                    onRepeat = { viewModel.repeat { id -> navController.navigate("active-workout/$id") { launchSingleTop = true } } },
+                    onDelete = { viewModel.delete { navController.popBackStack() } },
+                    onUpdateResult = viewModel::updateResult,
+                    onUpdateCardio = viewModel::updateCardio,
                 )
             }
             composable("exercise-library") {

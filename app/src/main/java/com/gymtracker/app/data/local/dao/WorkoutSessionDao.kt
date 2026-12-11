@@ -29,7 +29,7 @@ interface WorkoutSessionDao {
     @Query("SELECT * FROM workout_sessions WHERE status IN ('IN_PROGRESS', 'SAVED_INCOMPLETE') ORDER BY startedAt DESC")
     fun observeActiveSessions(): Flow<List<WorkoutSessionEntity>>
 
-    @Query("SELECT * FROM workout_sessions ORDER BY startedAt DESC")
+    @Query("SELECT * FROM workout_sessions ORDER BY COALESCE(completedAt, startedAt) DESC")
     fun observeAllSessions(): Flow<List<WorkoutSessionEntity>>
 
     @Query("SELECT * FROM workout_sessions WHERE id = :sessionId")
@@ -37,6 +37,9 @@ interface WorkoutSessionDao {
 
     @Query("SELECT * FROM workout_sessions WHERE id = :sessionId")
     suspend fun getById(sessionId: String): WorkoutSessionEntity?
+
+    @Query("SELECT * FROM workout_sessions WHERE status = 'COMPLETED'")
+    suspend fun getCompletedSessions(): List<WorkoutSessionEntity>
 
     @Query(
         """

@@ -6,6 +6,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -53,6 +54,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.TextStyle
@@ -75,6 +80,7 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.UUID
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 private data class WorkoutPosition(val blockId: UUID, val round: Int, val exerciseId: UUID?)
 private data class WorkoutStep(
@@ -374,6 +380,7 @@ fun ActiveWorkoutScreen(
     }
 
     Scaffold(
+        modifier = Modifier.fillMaxSize().imePadding(),
         topBar = {
             TopAppBar(
                 title = {
@@ -385,6 +392,12 @@ fun ActiveWorkoutScreen(
                     )
                 },
                 navigationIcon = { TextButton(onClick = { showLeaveDialog = true }) { Text("Home") } },
+                actions = {
+                    TextButton(
+                        onClick = { showFinishConfirmation = true },
+                        modifier = Modifier.testTag("finish-workout-header"),
+                    ) { Text("Finish") }
+                },
             )
         },
         bottomBar = {
@@ -396,7 +409,7 @@ fun ActiveWorkoutScreen(
                 (lastWorkoutStepIndex < 0 && orderedBlocks.isEmpty())
             Surface(color = MaterialTheme.colorScheme.background, tonalElevation = 2.dp) {
                 Column(
-                    Modifier.fillMaxWidth().navigationBarsPadding().imePadding()
+                    Modifier.fillMaxWidth().navigationBarsPadding()
                         .padding(horizontal = 16.dp).padding(top = 6.dp, bottom = 8.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
@@ -436,7 +449,7 @@ fun ActiveWorkoutScreen(
             Text("Loading workout…", modifier = Modifier.padding(contentPadding).padding(16.dp))
         } else {
             Column(
-                modifier = Modifier.fillMaxSize().padding(contentPadding).imePadding()
+                modifier = Modifier.fillMaxSize().padding(contentPadding)
                     .padding(horizontal = 16.dp).padding(top = 8.dp, bottom = 8.dp)
                     .testTag("active-workout"),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -1260,6 +1273,7 @@ private fun ExecutionCard(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun NumericField(
     value: String,
@@ -1269,6 +1283,8 @@ private fun NumericField(
     modifier: Modifier = Modifier,
     onValueChange: (String) -> Unit,
 ) {
+    val bringIntoViewRequester = remember { BringIntoViewRequester() }
+    val coroutineScope = rememberCoroutineScope()
     OutlinedTextField(
         value = value,
         onValueChange = { newValue -> if (newValue.isEmpty() || newValue.matches(Regex(if (decimal) "^\\d*\\.?\\d*$" else "^\\d*$"))) onValueChange(newValue) },
@@ -1280,7 +1296,12 @@ private fun NumericField(
             color = MaterialTheme.colorScheme.onSurface,
         ),
         keyboardOptions = KeyboardOptions(keyboardType = if (decimal) KeyboardType.Decimal else KeyboardType.Number),
-        modifier = modifier.fillMaxWidth().height(64.dp).testTag(testTag),
+        modifier = modifier.fillMaxWidth().height(64.dp)
+            .bringIntoViewRequester(bringIntoViewRequester)
+            .onFocusChanged { focus ->
+                if (focus.isFocused) coroutineScope.launch { bringIntoViewRequester.bringIntoView() }
+            }
+            .testTag(testTag),
     )
 }
 

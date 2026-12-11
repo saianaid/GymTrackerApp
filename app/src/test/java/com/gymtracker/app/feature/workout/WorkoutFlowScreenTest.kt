@@ -474,7 +474,7 @@ class WorkoutFlowScreenTest {
         val strengthFirst = strengthExercise("Bench press", 0)
         val strengthSecond = strengthExercise("Row", 1)
         val nextSupersetExercise = strengthExercise("Deadlift", 0)
-        var savedPosition: Triple<UUID, Int, UUID?>? = null
+        var savedPosition: Triple<UUID?, Int, UUID?>? = null
         var changedCompletion = false
         composeRule.setContent {
             ActiveWorkoutScreen(

@@ -9,11 +9,14 @@ import com.gymtracker.app.data.local.AppDatabase
 import com.gymtracker.app.domain.model.ExerciseTarget
 import com.gymtracker.app.domain.model.CardioActivityType
 import com.gymtracker.app.domain.model.SetResultInput
+import com.gymtracker.app.domain.model.SessionStatus
+import com.gymtracker.app.domain.model.WorkoutBlockType
 import com.gymtracker.app.domain.repository.ResultsWouldBeDeletedException
 import com.gymtracker.app.domain.usecase.StartBlankWorkout
 import com.gymtracker.app.domain.usecase.StartWorkoutFromTemplate
 import com.gymtracker.app.data.repository.RoomWorkoutTemplateRepository
 import com.gymtracker.app.feature.workout.TemplateSelectionViewModel
+import com.gymtracker.app.feature.workout.WorkoutHistoryCsv
 import java.time.Instant
 import java.util.UUID
 import kotlinx.coroutines.Dispatchers
@@ -583,6 +586,90 @@ class RoomWorkoutSessionRepositoryTest {
         } finally {
             Dispatchers.resetMain()
         }
+    }
+
+    @Test
+    fun completedHistoryCanBeEditedRepeatedAndDeletedWithoutTouchingOtherData() = runBlocking {
+        val first = repository.startFromTemplate(CatalogueIds.WORKOUT_TEMPLATE_1.asUuid())
+        val second = repository.startFromTemplate(CatalogueIds.WORKOUT_TEMPLATE_1.asUuid())
+        val active = repository.startBlank()
+        val dao = database.workoutSessionDao()
+        val exercise = dao.getExercises(dao.getBlocks(first.toString())[1].id).first()
+        repository.recordResult(exercise.id.asUuid(), 1, SetResultInput(actualReps = 8, actualWeightKg = 10.0, isCompleted = true))
+        val cardioId = repository.addCardioEntry(first, CardioActivityType.SPINNING, 600)
+        repository.completeSession(first)
+
+        repository.updateCompletedResult(exercise.id.asUuid(), 1, SetResultInput(actualReps = 9, actualWeightKg = 12.5, isCompleted = true))
+        repository.updateCompletedCardioEntry(cardioId, CardioActivityType.ELLIPTICAL, 720)
+        val edited = repository.observeSessionStructure(first).first()!!
+        assertEquals(9, edited.blocks[1].exercises.first().results.first().actualReps)
+        assertEquals(12.5, edited.blocks[1].exercises.first().results.first().actualWeightKg)
+        assertEquals(720, edited.cardioEntries.single().durationSeconds)
+
+        val repeated = repository.repeatCompletedSession(first)
+        val repeatedStructure = repository.observeSessionStructure(repeated).first()!!
+        assertEquals(SessionStatus.IN_PROGRESS, repeatedStructure.session.status)
+        assertEquals(edited.blocks.map { it.exercises.map { ex -> ex.exerciseId } }, repeatedStructure.blocks.map { it.exercises.map { ex -> ex.exerciseId } })
+        assertTrue(repeatedStructure.blocks.flatMap { it.exercises }.all { it.results.isEmpty() })
+        assertEquals(9, repository.observeSessionStructure(first).first()!!.blocks[1].exercises.first().results.first().actualReps)
+
+        repository.deleteCompletedSession(first)
+        assertNull(dao.getById(first.toString()))
+        assertNotNull(dao.getById(second.toString()))
+        assertNotNull(dao.getById(active.toString()))
+        assertNotNull(dao.getById(repeated.toString()))
+        assertTrue(dao.getBlocks(first.toString()).isEmpty())
+        assertTrue(dao.getCardioEntries(first.toString()).isEmpty())
+        assertNotNull(database.workoutTemplateDao().get(CatalogueIds.WORKOUT_TEMPLATE_1))
+    }
+
+    @Test
+    fun clearHistoryOnlyDeletesCompletedSessionsAndCsvEscapesValues() = runBlocking {
+        val completed = repository.startFromTemplate(CatalogueIds.WORKOUT_TEMPLATE_1.asUuid())
+        val active = repository.startBlank()
+        val dao = database.workoutSessionDao()
+        dao.updateSession(requireNotNull(dao.getById(completed.toString())).copy(name = "Workout, \"A\""))
+        repository.completeSession(completed)
+        val csv = WorkoutHistoryCsv.render(listOf(repository.observeSessionStructure(completed).first()!!))
+        assertTrue(csv.contains("\"Workout, \"\"A\"\"\""))
+        assertTrue(csv.startsWith("session_id,workout_name"))
+
+        repository.clearCompletedHistory()
+        assertNull(dao.getById(completed.toString()))
+        assertNotNull(dao.getById(active.toString()))
+        assertNotNull(database.workoutTemplateDao().get(CatalogueIds.WORKOUT_TEMPLATE_1))
+        assertTrue(database.exerciseDao().observeAll().first().isNotEmpty())
+    }
+
+    @Test
+    fun completedSessionsAreOrderedByCompletionTimeNewestFirst() = runBlocking {
+        val earlyStart = repository.startFromTemplate(CatalogueIds.WORKOUT_TEMPLATE_1.asUuid(), Instant.parse("2026-01-01T10:00:00Z"))
+        val lateStart = repository.startBlank(Instant.parse("2026-01-02T10:00:00Z"))
+        repository.completeSession(earlyStart, Instant.parse("2026-01-05T10:00:00Z"))
+        repository.completeSession(lateStart, Instant.parse("2026-01-03T10:00:00Z"))
+
+        val ordered = repository.observeSessions().first().filter { it.status == SessionStatus.COMPLETED }
+        assertEquals(listOf(earlyStart, lateStart), ordered.map { it.id })
+    }
+
+    @Test
+    fun earlyCompletionPreservesCompletedSkippedAndUnfinishedRounds() = runBlocking {
+        val sessionId = repository.startFromTemplate(CatalogueIds.WORKOUT_TEMPLATE_1.asUuid())
+        val dao = database.workoutSessionDao()
+        val strength = dao.getBlocks(sessionId.toString()).first { it.type == "SUPERSET" }
+        val exercise = dao.getExercises(strength.id).first()
+        repository.recordResult(exercise.id.asUuid(), 1, SetResultInput(actualReps = 8, isCompleted = true))
+        repository.recordResult(exercise.id.asUuid(), 2, SetResultInput(actualReps = 5, isSkipped = true))
+
+        repository.completeSession(sessionId)
+
+        val structure = repository.observeSessionStructure(sessionId).first()!!
+        val saved = structure.blocks.first { it.type == WorkoutBlockType.SUPERSET }
+            .exercises.first { it.id == exercise.id.asUuid() }
+        assertEquals(SessionStatus.COMPLETED, structure.session.status)
+        assertTrue(saved.results.single { it.roundNumber == 1 }.isCompleted)
+        assertTrue(saved.results.single { it.roundNumber == 2 }.isSkipped)
+        assertTrue(saved.results.none { it.roundNumber == 3 })
     }
 
     private fun String.asUuid() = java.util.UUID.fromString(this)

@@ -612,6 +612,117 @@ class RoomWorkoutSessionRepository @Inject constructor(
         }
     }
 
+    override suspend fun deleteCompletedSession(sessionId: UUID) = deleteCompletedSessions(setOf(sessionId))
+
+    override suspend fun clearCompletedHistory() {
+        database.withTransaction {
+            val dao = database.workoutSessionDao()
+            dao.getCompletedSessions().forEach { deleteOwnedSessionRows(dao, it.id) }
+        }
+    }
+
+    override suspend fun deleteCompletedSessions(sessionIds: Set<UUID>) {
+        if (sessionIds.isEmpty()) return
+        database.withTransaction {
+            val dao = database.workoutSessionDao()
+            sessionIds.forEach { id ->
+                val session = requireNotNull(dao.getById(id.toString())) { "Workout session $id was not found." }
+                check(session.status == SessionStatus.COMPLETED.name) { "Only completed workouts can be deleted from history." }
+                deleteOwnedSessionRows(dao, session.id)
+            }
+        }
+    }
+
+    private suspend fun deleteOwnedSessionRows(dao: com.gymtracker.app.data.local.dao.WorkoutSessionDao, sessionId: String) {
+        dao.deleteResultsForSession(sessionId)
+        dao.deleteExerciseComponentsForSession(sessionId)
+        dao.deleteExercisesForSession(sessionId)
+        dao.deleteCardioForSession(sessionId)
+        dao.deleteBlocksForSession(sessionId)
+        dao.deleteSession(sessionId)
+    }
+
+    override suspend fun repeatCompletedSession(sessionId: UUID, startedAt: Instant): UUID = database.withTransaction {
+        val dao = database.workoutSessionDao()
+        val source = requireNotNull(dao.getById(sessionId.toString()))
+        check(source.status == SessionStatus.COMPLETED.name) { "Only completed workouts can be repeated." }
+        val newId = UUID.randomUUID().toString()
+        val oldBlocks = dao.getBlocks(source.id)
+        val newBlocks = oldBlocks.map { it.copy(id = UUID.randomUUID().toString(), sessionId = newId) }
+        val blockIds = oldBlocks.zip(newBlocks).associate { it.first.id to it.second.id }
+        val oldExercises = oldBlocks.flatMap { dao.getExercises(it.id) }
+        val exercises = oldExercises.map { old ->
+            old.copy(id = UUID.randomUUID().toString(), blockId = requireNotNull(blockIds[old.blockId]))
+        }
+        val exerciseIds = oldExercises.zip(exercises).associate { it.first.id to it.second.id }
+        val components = oldExercises.flatMap { exercise ->
+            dao.getExerciseComponents(exercise.id).map { component ->
+                component.copy(sessionExerciseId = requireNotNull(exerciseIds[exercise.id]))
+            }
+        }
+        val newSession = source.copy(
+            id = newId, status = SessionStatus.IN_PROGRESS.name, startedAt = startedAt.toEpochMilli(),
+            completedAt = null, notes = null, currentBlockId = null,
+            currentRoundNumber = 1, currentExerciseId = null,
+        )
+        dao.insertSession(newSession)
+        dao.insertBlocks(newBlocks)
+        dao.insertExercises(exercises)
+        if (components.isNotEmpty()) dao.insertComponents(components)
+        newBlocks.minByOrNull { it.sortOrder }?.id?.let { dao.updateSession(newSession.copy(currentBlockId = it)) }
+        newId.let(UUID::fromString)
+    }
+
+    override suspend fun updateCompletedResult(sessionExerciseId: UUID, roundNumber: Int, result: SetResultInput) {
+        validateResult(result)
+        database.withTransaction {
+            val dao = database.workoutSessionDao()
+            val exercise = requireNotNull(dao.getExercise(sessionExerciseId.toString()))
+            val block = requireNotNull(dao.getBlock(exercise.blockId))
+            val session = requireNotNull(dao.getById(block.sessionId))
+            check(session.status == SessionStatus.COMPLETED.name) { "Only completed workouts can be edited here." }
+            require(roundNumber in exercise.firstRound..block.rounds)
+            require(result.actualReps == null || exercise.tracksReps) { "This exercise does not track repetitions." }
+            require(result.actualDurationSeconds == null || exercise.tracksDuration) { "This exercise does not track duration." }
+            require(result.actualWeightKg == null || exercise.tracksWeight) { "This exercise does not track external weight." }
+            require(result.componentDurationsSeconds.isEmpty() || exercise.tracksDuration) { "This exercise does not track duration." }
+            val components = dao.getExerciseComponents(exercise.id)
+            require(result.componentDurationsSeconds.keys.all { p -> components.any { it.position == p } })
+            val existing = dao.getResult(exercise.id, roundNumber)
+            val resultId = existing?.id ?: UUID.randomUUID().toString()
+            val row = com.gymtracker.app.data.local.entity.SetResultEntity(
+                id = resultId, sessionExerciseId = exercise.id, roundNumber = roundNumber,
+                actualReps = result.actualReps, actualDurationSeconds = result.actualDurationSeconds,
+                actualWeightKg = result.actualWeightKg, isCompleted = result.isCompleted,
+                completedAt = result.completedAt?.toEpochMilli() ?: existing?.completedAt,
+                isSkipped = result.isSkipped,
+            )
+            if (existing == null) dao.insertResult(row) else dao.updateResult(row)
+            dao.deleteResultComponents(resultId)
+            result.componentDurationsSeconds.forEach { (position, duration) ->
+                dao.insertResultComponent(com.gymtracker.app.data.local.entity.SetResultComponentEntity(resultId, exercise.id, position, duration))
+            }
+        }
+    }
+
+    override suspend fun updateCompletedCardioEntry(entryId: UUID, activityType: CardioActivityType, durationSeconds: Int) {
+        require(durationSeconds > 0)
+        database.withTransaction {
+            val dao = database.workoutSessionDao()
+            val entry = requireNotNull(dao.getCardioEntry(entryId.toString()))
+            val session = requireNotNull(dao.getById(entry.sessionId))
+            check(session.status == SessionStatus.COMPLETED.name) { "Only completed workouts can be edited here." }
+            dao.updateCardioEntry(entry.copy(activityType = activityType.name, durationSeconds = durationSeconds))
+        }
+    }
+
+    private fun validateResult(result: SetResultInput) {
+        require(result.actualReps == null || result.actualReps >= 0)
+        require(result.actualDurationSeconds == null || result.actualDurationSeconds >= 0)
+        require(result.actualWeightKg == null || result.actualWeightKg >= 0)
+        require(result.componentDurationsSeconds.values.all { it >= 0 })
+    }
+
     override suspend fun abandonSession(sessionId: UUID) {
         database.withTransaction {
             val dao = database.workoutSessionDao()
