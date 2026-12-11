@@ -19,6 +19,8 @@ import com.gymtracker.app.data.local.entity.TemplateBlockEntity
 import com.gymtracker.app.data.local.entity.TemplateExerciseEntity
 import com.gymtracker.app.data.local.entity.WorkoutSessionEntity
 import com.gymtracker.app.data.local.entity.WorkoutTemplateEntity
+import com.gymtracker.app.data.local.entity.BodyweightMeasurementEntity
+import com.gymtracker.app.data.local.dao.BodyweightMeasurementDao
 
 @Database(
     entities = [
@@ -35,8 +37,9 @@ import com.gymtracker.app.data.local.entity.WorkoutTemplateEntity
         SetResultEntity::class,
         SetResultComponentEntity::class,
         CardioEntryEntity::class,
+        BodyweightMeasurementEntity::class,
     ],
-    version = 3,
+    version = 4,
     exportSchema = true,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -44,4 +47,5 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun exerciseDao(): ExerciseDao
     abstract fun workoutTemplateDao(): WorkoutTemplateDao
     abstract fun workoutSessionDao(): WorkoutSessionDao
+    abstract fun bodyweightMeasurementDao(): BodyweightMeasurementDao
 }

@@ -12,6 +12,7 @@ data class Exercise(
     val durationOptional: Boolean,
     val weightOptional: Boolean,
     val components: List<ExerciseComponent>,
+    val metricProfile: ExerciseMetricProfile = ExerciseMetricProfile.BODYWEIGHT_STRENGTH,
 )
 
 data class ExerciseComponent(

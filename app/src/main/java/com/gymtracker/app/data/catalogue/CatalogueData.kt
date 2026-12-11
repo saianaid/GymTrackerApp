@@ -31,18 +31,18 @@ object CatalogueData {
     )
 
     val exercises = listOf(
-        ExerciseEntity(CatalogueIds.PULL_UPS, "Pull-ups", CatalogueIds.PULL_VERTICAL, true, false, true, externalWeightOptional = true),
-        ExerciseEntity(CatalogueIds.DIPS, "Dips", CatalogueIds.PUSH_VERTICAL, true, false, true, externalWeightOptional = true),
-        ExerciseEntity(CatalogueIds.PUSH_UPS, "Push-ups", CatalogueIds.PUSH_HORIZONTAL, true, false, false),
-        ExerciseEntity(CatalogueIds.WEIGHTED_PUSH_UPS, "Weighted push-ups", CatalogueIds.PUSH_HORIZONTAL, true, false, true),
-        ExerciseEntity(CatalogueIds.BODYWEIGHT_ROWS, "Bodyweight Rows", CatalogueIds.PULL_HORIZONTAL, true, false, true),
-        ExerciseEntity(CatalogueIds.LATERAL_RAISES, "Lateral raises", CatalogueIds.SHOULDER_ISOLATION, true, false, true),
-        ExerciseEntity(CatalogueIds.DEADLIFTS, "Deadlifts", CatalogueIds.LOWER_COMPOUND, true, false, true),
-        ExerciseEntity(CatalogueIds.BOX_JUMPS, "Box jumps", CatalogueIds.LOWER_EXPLOSIVE, true, false, false),
-        ExerciseEntity(CatalogueIds.HIP_FLEXOR_COMPRESSION, "Hip flexor compression", CatalogueIds.HIP_FLEXORS, true, true, false, durationOptional = true),
-        ExerciseEntity(CatalogueIds.SIX_PLANK_VARIATIONS, "Plank sequence", CatalogueIds.CORE_STABILITY, false, true, false),
-        ExerciseEntity(CatalogueIds.RING_HOLDS, "Ring holds", CatalogueIds.ISOMETRIC_SUPPORT, false, true, false),
-        ExerciseEntity(CatalogueIds.HANDSTAND_HOLDS, "Handstand holds", CatalogueIds.PUSH_VERTICAL, false, true, false),
+        ExerciseEntity(CatalogueIds.PULL_UPS, "Pull-ups", CatalogueIds.PULL_VERTICAL, true, false, true, externalWeightOptional = true, metricProfile = "BODYWEIGHT_STRENGTH"),
+        ExerciseEntity(CatalogueIds.DIPS, "Dips", CatalogueIds.PUSH_VERTICAL, true, false, true, externalWeightOptional = true, metricProfile = "BODYWEIGHT_STRENGTH"),
+        ExerciseEntity(CatalogueIds.PUSH_UPS, "Push-ups", CatalogueIds.PUSH_HORIZONTAL, true, false, false, metricProfile = "BODYWEIGHT_STRENGTH"),
+        ExerciseEntity(CatalogueIds.WEIGHTED_PUSH_UPS, "Weighted push-ups", CatalogueIds.PUSH_HORIZONTAL, true, false, true, metricProfile = "BODYWEIGHT_STRENGTH"),
+        ExerciseEntity(CatalogueIds.BODYWEIGHT_ROWS, "Bodyweight Rows", CatalogueIds.PULL_HORIZONTAL, true, false, true, metricProfile = "BODYWEIGHT_STRENGTH"),
+        ExerciseEntity(CatalogueIds.LATERAL_RAISES, "Lateral raises", CatalogueIds.SHOULDER_ISOLATION, true, false, true, metricProfile = "WEIGHTED_STRENGTH"),
+        ExerciseEntity(CatalogueIds.DEADLIFTS, "Deadlifts", CatalogueIds.LOWER_COMPOUND, true, false, true, metricProfile = "WEIGHTED_STRENGTH"),
+        ExerciseEntity(CatalogueIds.BOX_JUMPS, "Box jumps", CatalogueIds.LOWER_EXPLOSIVE, true, false, false, metricProfile = "EXPLOSIVE"),
+        ExerciseEntity(CatalogueIds.HIP_FLEXOR_COMPRESSION, "Hip flexor compression", CatalogueIds.HIP_FLEXORS, true, true, false, durationOptional = true, metricProfile = "REP_AND_ISOMETRIC"),
+        ExerciseEntity(CatalogueIds.SIX_PLANK_VARIATIONS, "Plank sequence", CatalogueIds.CORE_STABILITY, false, true, false, metricProfile = "ISOMETRIC"),
+        ExerciseEntity(CatalogueIds.RING_HOLDS, "Ring holds", CatalogueIds.ISOMETRIC_SUPPORT, false, true, false, metricProfile = "ISOMETRIC"),
+        ExerciseEntity(CatalogueIds.HANDSTAND_HOLDS, "Handstand holds", CatalogueIds.PUSH_VERTICAL, false, true, false, metricProfile = "ISOMETRIC"),
     )
 
     val exerciseComponents = listOf(

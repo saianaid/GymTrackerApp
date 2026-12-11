@@ -6,6 +6,7 @@ import com.gymtracker.app.data.local.entity.SetResultEntity
 import com.gymtracker.app.domain.model.Exercise
 import com.gymtracker.app.domain.model.ExerciseCategory
 import com.gymtracker.app.domain.model.ExerciseComponent
+import com.gymtracker.app.domain.model.ExerciseMetricProfile
 import com.gymtracker.app.domain.model.SetResult
 import com.gymtracker.app.domain.model.PreviousPerformance
 import com.gymtracker.app.domain.repository.ExerciseRepository
@@ -55,6 +56,7 @@ class RoomExerciseRepository @Inject constructor(
                             tracksDuration = component.supportsDuration,
                         )
                     },
+                    metricProfile = ExerciseMetricProfile.fromStorage(exercise.metricProfile),
                 )
             }
         }

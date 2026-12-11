@@ -1,6 +1,7 @@
 package com.gymtracker.app.data.local.entity
 
 import androidx.room.Entity
+import androidx.room.ColumnInfo
 import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.PrimaryKey
@@ -36,4 +37,5 @@ data class SessionExerciseEntity(
     val targetReps: Int? = null,
     val targetDurationSeconds: Int? = null,
     val targetWeightKg: Double? = null,
+    @ColumnInfo(defaultValue = "'BODYWEIGHT_STRENGTH'") val metricProfile: String = "BODYWEIGHT_STRENGTH",
 )

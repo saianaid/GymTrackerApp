@@ -18,6 +18,7 @@ import com.gymtracker.app.domain.model.WorkoutBlockType
 import com.gymtracker.app.domain.model.WorkoutSessionBlock
 import com.gymtracker.app.domain.model.WorkoutSessionExercise
 import com.gymtracker.app.domain.model.WorkoutSessionStructure
+import com.gymtracker.app.domain.model.ExerciseMetricProfile
 import com.gymtracker.app.domain.repository.ResultsWouldBeDeletedException
 import com.gymtracker.app.domain.repository.WorkoutSessionRepository
 import java.time.Instant
@@ -88,6 +89,7 @@ class RoomWorkoutSessionRepository @Inject constructor(
                                                 },
                                             )
                                         },
+                                        metricProfile = ExerciseMetricProfile.fromStorage(exercise.metricProfile),
                                     )
                                 },
                         )
@@ -102,6 +104,9 @@ class RoomWorkoutSessionRepository @Inject constructor(
                                 activityType = CardioActivityType.valueOf(row.activityType),
                                 durationSeconds = row.durationSeconds,
                                 sortOrder = row.sortOrder,
+                                distanceMeters = row.distanceMeters,
+                                averageHeartRateBpm = row.averageHeartRateBpm,
+                                maximumHeartRateBpm = row.maximumHeartRateBpm,
                             )
                         },
                     )
@@ -503,8 +508,12 @@ class RoomWorkoutSessionRepository @Inject constructor(
         sessionId: UUID,
         activityType: CardioActivityType,
         durationSeconds: Int,
+        distanceMeters: Double?,
+        averageHeartRateBpm: Int?,
+        maximumHeartRateBpm: Int?,
     ): UUID {
         require(durationSeconds > 0) { "Cardio duration must be greater than zero." }
+        validateCardioMeasurements(distanceMeters, averageHeartRateBpm, maximumHeartRateBpm)
         return database.withTransaction {
             val dao = database.workoutSessionDao()
             val session = requireNotNull(dao.getById(sessionId.toString())) { "Workout session $sessionId was not found." }
@@ -519,6 +528,9 @@ class RoomWorkoutSessionRepository @Inject constructor(
                         activityType = activityType.name,
                         durationSeconds = durationSeconds,
                         sortOrder = sortOrder,
+                        distanceMeters = distanceMeters,
+                        averageHeartRateBpm = averageHeartRateBpm,
+                        maximumHeartRateBpm = maximumHeartRateBpm,
                     ),
                 ),
             )
@@ -538,6 +550,30 @@ class RoomWorkoutSessionRepository @Inject constructor(
             val session = requireNotNull(dao.getById(entry.sessionId))
             check(session.status == SessionStatus.IN_PROGRESS.name) { "Cardio can only be edited during a workout." }
             dao.updateCardioEntry(entry.copy(activityType = activityType.name, durationSeconds = durationSeconds))
+        }
+    }
+
+    override suspend fun updateCardioMeasurements(
+        entryId: UUID,
+        distanceMeters: Double?,
+        averageHeartRateBpm: Int?,
+        maximumHeartRateBpm: Int?,
+    ) {
+        validateCardioMeasurements(distanceMeters, averageHeartRateBpm, maximumHeartRateBpm)
+        database.withTransaction {
+            val dao = database.workoutSessionDao()
+            val entry = requireNotNull(dao.getCardioEntry(entryId.toString())) { "Cardio entry $entryId was not found." }
+            val session = requireNotNull(dao.getById(entry.sessionId))
+            check(session.status == SessionStatus.IN_PROGRESS.name || session.status == SessionStatus.COMPLETED.name) {
+                "Measurements can only be edited for active or completed cardio entries."
+            }
+            dao.updateCardioEntry(
+                entry.copy(
+                    distanceMeters = distanceMeters,
+                    averageHeartRateBpm = averageHeartRateBpm,
+                    maximumHeartRateBpm = maximumHeartRateBpm,
+                ),
+            )
         }
     }
 
@@ -723,6 +759,15 @@ class RoomWorkoutSessionRepository @Inject constructor(
         require(result.componentDurationsSeconds.values.all { it >= 0 })
     }
 
+    private fun validateCardioMeasurements(distanceMeters: Double?, averageHeartRateBpm: Int?, maximumHeartRateBpm: Int?) {
+        require(distanceMeters == null || distanceMeters.isFinite() && distanceMeters > 0.0) { "Cardio distance must be a positive finite number of meters." }
+        require(averageHeartRateBpm == null || averageHeartRateBpm > 0) { "Average heart rate must be positive." }
+        require(maximumHeartRateBpm == null || maximumHeartRateBpm > 0) { "Maximum heart rate must be positive." }
+        require(averageHeartRateBpm == null || maximumHeartRateBpm == null || averageHeartRateBpm <= maximumHeartRateBpm) {
+            "Average heart rate cannot exceed maximum heart rate."
+        }
+    }
+
     override suspend fun abandonSession(sessionId: UUID) {
         database.withTransaction {
             val dao = database.workoutSessionDao()
@@ -755,6 +800,7 @@ private fun com.gymtracker.app.data.local.entity.ExerciseEntity.toSessionSnapsho
     targetReps = target.reps,
     targetDurationSeconds = target.durationSeconds,
     targetWeightKg = target.weightKg,
+    metricProfile = metricProfile,
 )
 
 private fun categoryPath(

@@ -43,6 +43,7 @@ data class WorkoutSessionExercise(
     val firstRound: Int,
     val target: ExerciseTarget,
     val results: List<SetResult> = emptyList(),
+    val metricProfile: ExerciseMetricProfile = ExerciseMetricProfile.BODYWEIGHT_STRENGTH,
 )
 
 enum class SessionStatus {
@@ -86,6 +87,9 @@ data class CardioEntry(
     val activityType: CardioActivityType,
     val durationSeconds: Int,
     val sortOrder: Int,
+    val distanceMeters: Double? = null,
+    val averageHeartRateBpm: Int? = null,
+    val maximumHeartRateBpm: Int? = null,
 )
 
 enum class CardioActivityType(val displayName: String) {

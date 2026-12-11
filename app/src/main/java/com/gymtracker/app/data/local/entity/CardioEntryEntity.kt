@@ -23,4 +23,7 @@ data class CardioEntryEntity(
     val activityType: String,
     val durationSeconds: Int,
     val sortOrder: Int,
+    val distanceMeters: Double? = null,
+    val averageHeartRateBpm: Int? = null,
+    val maximumHeartRateBpm: Int? = null,
 )

@@ -58,9 +58,19 @@ interface WorkoutSessionRepository {
         sessionId: UUID,
         activityType: CardioActivityType,
         durationSeconds: Int,
+        distanceMeters: Double? = null,
+        averageHeartRateBpm: Int? = null,
+        maximumHeartRateBpm: Int? = null,
     ): UUID
 
     suspend fun updateCardioEntry(entryId: UUID, activityType: CardioActivityType, durationSeconds: Int)
+
+    suspend fun updateCardioMeasurements(
+        entryId: UUID,
+        distanceMeters: Double?,
+        averageHeartRateBpm: Int?,
+        maximumHeartRateBpm: Int?,
+    )
 
     suspend fun deleteCardioEntry(entryId: UUID)
 
