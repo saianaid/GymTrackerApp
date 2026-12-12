@@ -10,12 +10,14 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -65,6 +67,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.sp
 import com.gymtracker.app.domain.model.Exercise
 import com.gymtracker.app.domain.model.CardioActivityType
@@ -86,6 +89,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 private data class WorkoutPosition(val blockId: UUID, val round: Int, val exerciseId: UUID?)
+internal fun workoutHorizontalInset(maxWidth: Dp): Dp = if (maxWidth >= 600.dp) 24.dp else 12.dp
+
 private data class WorkoutStep(
     val block: WorkoutSessionBlock?,
     val round: Int,
@@ -454,12 +459,15 @@ fun ActiveWorkoutScreen(
         if (structure == null) {
             Text("Loading workout…", modifier = Modifier.padding(contentPadding).padding(16.dp))
         } else {
-            Column(
-                modifier = Modifier.fillMaxSize().padding(contentPadding)
-                    .padding(horizontal = 16.dp).padding(top = 8.dp, bottom = 8.dp)
-                    .testTag("active-workout"),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
+            BoxWithConstraints(Modifier.fillMaxSize().padding(contentPadding)) {
+                val horizontalInset = workoutHorizontalInset(maxWidth)
+                Column(
+                    modifier = Modifier.widthIn(max = 840.dp).fillMaxHeight()
+                        .align(androidx.compose.ui.Alignment.TopCenter)
+                        .padding(horizontal = horizontalInset).padding(top = 4.dp, bottom = 6.dp)
+                        .testTag("active-workout"),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
                 WorkoutProgressHeader(
                     phase = phase,
                     sectionContext = sectionContext,
@@ -637,6 +645,7 @@ fun ActiveWorkoutScreen(
                         }
                     }
                 }
+                }
             }
         }
     }
@@ -702,8 +711,8 @@ private fun WorkoutProgressHeader(
         color = MaterialTheme.colorScheme.surface,
     ) {
         Column(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 4.dp),
+            verticalArrangement = Arrangement.spacedBy(0.dp),
         ) {
             Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                 Surface(
@@ -1100,11 +1109,6 @@ private fun ExecutionCard(
                     Text(identifier, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
                     Spacer(Modifier.width(4.dp))
                 }
-                Text(
-                    displayName,
-                    modifier = Modifier.weight(1f),
-                    style = if (compact) MaterialTheme.typography.titleSmall else MaterialTheme.typography.titleMedium,
-                )
                 val completionStatus = when {
                     result?.isSkipped == true -> "Skipped"
                     result?.isCompleted == true -> "Completed"
@@ -1116,14 +1120,30 @@ private fun ExecutionCard(
                     result?.isCompleted == true -> GymTrackerColors.success
                     else -> MaterialTheme.colorScheme.onSurfaceVariant
                 }
-                Text(
-                    completionStatus,
-                    modifier = Modifier.testTag("completion-status-${exercise.id}"),
-                    color = completionColor,
-                    style = MaterialTheme.typography.labelMedium,
-                )
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                    Text(
+                        displayName,
+                        style = if (compact) MaterialTheme.typography.titleSmall else MaterialTheme.typography.titleMedium,
+                    )
+                    Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                        Text(
+                            categoryName,
+                            modifier = Modifier.weight(1f),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            style = MaterialTheme.typography.labelSmall,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            completionStatus,
+                            modifier = Modifier.testTag("completion-status-${exercise.id}"),
+                            color = completionColor,
+                            style = MaterialTheme.typography.labelSmall,
+                        )
+                    }
+                }
             }
-            Text(categoryName, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
             val targets = buildList {
                 roundTarget?.executionVariant?.let { add(it.name.lowercase().replace('_', ' ') + " execution") }
                 currentTarget.reps?.let { add("$it reps") }

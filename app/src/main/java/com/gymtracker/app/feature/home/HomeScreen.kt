@@ -56,7 +56,7 @@ fun HomeScreen(
     }
     Scaffold(
         modifier = Modifier.fillMaxSize(),
-        topBar = { TopAppBar(title = { Text("Gym Tracker") }) },
+        topBar = { TopAppBar(title = { Text("Track workout") }) },
     ) { contentPadding ->
         LazyColumn(
             modifier = Modifier

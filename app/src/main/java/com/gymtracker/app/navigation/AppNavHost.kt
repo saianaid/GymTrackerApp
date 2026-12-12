@@ -22,10 +22,12 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
 import java.util.UUID
 import com.gymtracker.app.domain.model.AnalyticsPeriod
 import com.gymtracker.app.feature.analytics.AnalyticsViewModel
@@ -63,7 +65,14 @@ fun AppNavHost() {
                     listOf("home" to "Workout", "workout-history" to "History", "progress" to "Progress").forEach { (route, label) ->
                         NavigationBarItem(selected = currentRoute == route,
                             onClick = { navController.navigate(route) { launchSingleTop = true; popUpTo("home") { saveState = true }; restoreState = true } },
-                            icon = {}, label = { Text(label) })
+                            icon = {
+                                val icon = when (route) {
+                                    "home" -> com.gymtracker.app.R.drawable.ic_nav_workout
+                                    "workout-history" -> com.gymtracker.app.R.drawable.ic_nav_history
+                                    else -> com.gymtracker.app.R.drawable.ic_nav_progress
+                                }
+                                Icon(painterResource(icon), contentDescription = null)
+                            }, label = { Text(label) })
                     }
                 }
             }
