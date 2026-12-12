@@ -15,6 +15,10 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -73,6 +77,65 @@ class WorkoutFlowScreenTest {
         composeRule.onAllNodesWithTag("actual-weight").assertCountEquals(0)
         composeRule.onNodeWithText("+").assertDoesNotExist()
         composeRule.onNodeWithText("−").assertDoesNotExist()
+    }
+
+    @Test
+    fun hipFlexorRepetitionsAndDurationShareRowWhenWidthAllows() {
+        val blockId = UUID.randomUUID()
+        val exerciseId = UUID.randomUUID()
+        val exercise = WorkoutSessionExercise(
+            id = exerciseId,
+            exerciseId = exerciseId,
+            name = "Hip flexor compression",
+            categoryName = "Hip flexors",
+            tracksReps = true,
+            tracksDuration = true,
+            tracksWeight = false,
+            sortOrder = 0,
+            firstRound = 1,
+            target = ExerciseTarget(reps = 12, durationSeconds = 12),
+        )
+        val block = WorkoutSessionBlock(blockId, WorkoutBlockType.SUPERSET, 0, 1, listOf(exercise))
+        composeRule.setContent { ActiveWorkoutScreen(structure = workoutStructure(blockId, exerciseId, listOf(block)), onGoHome = {}) }
+
+        composeRule.onNodeWithTag("actual-reps").assertIsDisplayed()
+        composeRule.onNodeWithTag("actual-duration").assertIsDisplayed()
+        composeRule.onNodeWithTag("actual-weight").assertDoesNotExist()
+        val repsBounds = composeRule.onNodeWithTag("actual-reps").fetchSemanticsNode().boundsInRoot
+        val durationBounds = composeRule.onNodeWithTag("actual-duration").fetchSemanticsNode().boundsInRoot
+        assertTrue("paired fields should begin on the same row: reps=$repsBounds duration=$durationBounds", kotlin.math.abs(repsBounds.top - durationBounds.top) < 1f)
+        assertTrue("repetitions should precede duration", repsBounds.left < durationBounds.left)
+    }
+
+    @Test
+    fun hipFlexorMeasurementFieldsWrapOnNarrowScreens() {
+        val blockId = UUID.randomUUID()
+        val exerciseId = UUID.randomUUID()
+        val exercise = WorkoutSessionExercise(
+            id = exerciseId,
+            exerciseId = exerciseId,
+            name = "Hip flexor compression",
+            categoryName = "Hip flexors",
+            tracksReps = true,
+            tracksDuration = true,
+            tracksWeight = false,
+            sortOrder = 0,
+            firstRound = 1,
+            target = ExerciseTarget(reps = 12, durationSeconds = 12),
+        )
+        val block = WorkoutSessionBlock(blockId, WorkoutBlockType.SUPERSET, 0, 1, listOf(exercise))
+        val structure = workoutStructure(blockId, exerciseId, listOf(block))
+        composeRule.setContent {
+            androidx.compose.foundation.layout.Box(
+                Modifier.width(260.dp).fillMaxHeight(),
+            ) {
+                ActiveWorkoutScreen(structure = structure, onGoHome = {})
+            }
+        }
+
+        val repsBounds = composeRule.onNodeWithTag("actual-reps").fetchSemanticsNode().boundsInRoot
+        val durationBounds = composeRule.onNodeWithTag("actual-duration").fetchSemanticsNode().boundsInRoot
+        assertTrue("narrow width should wrap the duration field", durationBounds.top > repsBounds.top)
     }
 
     @Test

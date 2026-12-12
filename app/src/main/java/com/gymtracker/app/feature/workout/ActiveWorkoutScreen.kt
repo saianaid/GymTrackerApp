@@ -392,7 +392,7 @@ fun ActiveWorkoutScreen(
         topBar = {
             Surface(color = MaterialTheme.colorScheme.surface) {
                 Row(
-                    modifier = Modifier.fillMaxWidth().statusBarsPadding().height(48.dp)
+                    modifier = Modifier.fillMaxWidth().statusBarsPadding().height(40.dp)
                         .padding(horizontal = 8.dp),
                     verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
                 ) {
@@ -464,9 +464,9 @@ fun ActiveWorkoutScreen(
                 Column(
                     modifier = Modifier.widthIn(max = 840.dp).fillMaxHeight()
                         .align(androidx.compose.ui.Alignment.TopCenter)
-                        .padding(horizontal = horizontalInset).padding(top = 4.dp, bottom = 6.dp)
+                        .padding(horizontal = horizontalInset).padding(top = 2.dp, bottom = 6.dp)
                         .testTag("active-workout"),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                 WorkoutProgressHeader(
                     phase = phase,
@@ -711,7 +711,7 @@ private fun WorkoutProgressHeader(
         color = MaterialTheme.colorScheme.surface,
     ) {
         Column(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 4.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 3.dp),
             verticalArrangement = Arrangement.spacedBy(0.dp),
         ) {
             Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
@@ -726,7 +726,9 @@ private fun WorkoutProgressHeader(
                         style = MaterialTheme.typography.labelLarge,
                     )
                 }
-                Spacer(Modifier.weight(1f))
+                Spacer(Modifier.width(8.dp))
+                Text(sectionContext, modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, maxLines = 1)
+                Spacer(Modifier.width(8.dp))
                 Text(
                     "$elapsed elapsed",
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -734,15 +736,13 @@ private fun WorkoutProgressHeader(
                 )
             }
             Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                    Text(sectionContext, style = MaterialTheme.typography.titleSmall, maxLines = 1)
-                    Text(
-                        positionContext,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        style = MaterialTheme.typography.bodySmall,
-                        maxLines = 2,
-                    )
-                }
+                Text(
+                    positionContext,
+                    modifier = Modifier.weight(1f),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodySmall,
+                    maxLines = 2,
+                )
                 TextButton(
                     enabled = overviewEnabled,
                     onClick = onOverview,
@@ -1101,8 +1101,8 @@ private fun ExecutionCard(
         ),
     ) {
         Column(
-            Modifier.fillMaxWidth().padding(horizontal = if (compact) 8.dp else 10.dp, vertical = if (compact) 4.dp else 7.dp),
-            verticalArrangement = Arrangement.spacedBy(if (compact) 2.dp else 4.dp),
+            Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                 if (identifier != null) {
@@ -1180,30 +1180,58 @@ private fun ExecutionCard(
                 }
             }
             PreviousPerformanceCard(previous, exerciseLibrary, round)
+            val hasSimpleDurationField = exercise.tracksDuration && componentRows.isEmpty() && !isSharedDurationSequence
             if (exercise.tracksReps && exercise.tracksWeight) {
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    NumericField(
-                        value = reps,
-                        label = "Repetitions",
-                        testTag = "actual-reps",
-                        modifier = Modifier.weight(1f),
-                        onValueChange = { value ->
-                            reps = value
-                            onRecord(resultInput(exercise, round, result, reps, duration, weight, componentValues, actualVariant))
-                        },
-                    )
-                    NumericField(
-                        value = weight,
-                        label = "Weight (kg)",
-                        decimal = true,
-                        testTag = "actual-weight",
-                        modifier = Modifier.weight(1f),
-                        onValueChange = { value ->
-                            weight = value
-                            onRecord(resultInput(exercise, round, result, reps, duration, weight, componentValues, actualVariant))
-                        },
-                    )
-                }
+                MeasurementFieldsRow(
+                    firstField = {
+                        NumericField(
+                            value = reps,
+                            label = "Repetitions",
+                            testTag = "actual-reps",
+                            onValueChange = { value ->
+                                reps = value
+                                onRecord(resultInput(exercise, round, result, reps, duration, weight, componentValues, actualVariant))
+                            },
+                        )
+                    },
+                    secondField = {
+                        NumericField(
+                            value = weight,
+                            label = "Weight (kg)",
+                            decimal = true,
+                            testTag = "actual-weight",
+                            onValueChange = { value ->
+                                weight = value
+                                onRecord(resultInput(exercise, round, result, reps, duration, weight, componentValues, actualVariant))
+                            },
+                        )
+                    },
+                )
+            } else if (exercise.tracksReps && hasSimpleDurationField) {
+                MeasurementFieldsRow(
+                    firstField = {
+                        NumericField(
+                            value = reps,
+                            label = "Repetitions",
+                            testTag = "actual-reps",
+                            onValueChange = { value ->
+                                reps = value
+                                onRecord(resultInput(exercise, round, result, reps, duration, weight, componentValues, actualVariant))
+                            },
+                        )
+                    },
+                    secondField = {
+                        NumericField(
+                            value = duration,
+                            label = "Duration (seconds)",
+                            testTag = "actual-duration",
+                            onValueChange = { value ->
+                                duration = value
+                                onRecord(resultInput(exercise, round, result, reps, duration, weight, componentValues, actualVariant))
+                            },
+                        )
+                    },
+                )
             } else if (exercise.tracksReps) {
                 NumericField(
                     value = reps,
@@ -1215,10 +1243,10 @@ private fun ExecutionCard(
                     },
                 )
             }
-            if (exercise.tracksDuration && componentRows.isEmpty() && !isSharedDurationSequence) {
+            if (hasSimpleDurationField && !exercise.tracksReps) {
                 NumericField(
                     value = duration,
-                    label = "Actual duration (seconds)",
+                    label = "Duration (seconds)",
                     testTag = "actual-duration",
                     onValueChange = { value ->
                         duration = value
@@ -1278,6 +1306,7 @@ private fun ExecutionCard(
                     },
                 )
             }
+            Spacer(Modifier.height(4.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(
                     onClick = { onComplete(resultInput(exercise, round, result, reps, duration, weight, componentValues, actualVariant)) },
@@ -1287,6 +1316,26 @@ private fun ExecutionCard(
                     onClick = onSkipAndAdvance,
                     modifier = Modifier.height(if (compact) 48.dp else 52.dp).testTag("skip-exercise"),
                 ) { Text(if (result?.isSkipped == true) "Skipped" else "Skip") }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MeasurementFieldsRow(
+    firstField: @Composable () -> Unit,
+    secondField: @Composable () -> Unit,
+) {
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        if (maxWidth >= 280.dp) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Box(Modifier.weight(1f)) { firstField() }
+                Box(Modifier.weight(1f)) { secondField() }
+            }
+        } else {
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                firstField()
+                secondField()
             }
         }
     }
@@ -1315,7 +1364,7 @@ private fun NumericField(
             color = MaterialTheme.colorScheme.onSurface,
         ),
         keyboardOptions = KeyboardOptions(keyboardType = if (decimal) KeyboardType.Decimal else KeyboardType.Number),
-        modifier = modifier.fillMaxWidth().height(56.dp)
+        modifier = modifier.widthIn(min = 0.dp).fillMaxWidth().height(56.dp)
             .bringIntoViewRequester(bringIntoViewRequester)
             .onFocusChanged { focus ->
                 if (focus.isFocused) coroutineScope.launch { bringIntoViewRequester.bringIntoView() }

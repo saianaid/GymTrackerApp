@@ -5,6 +5,7 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.gymtracker.app.data.local.AppDatabase
 import com.gymtracker.app.data.repository.RoundTargetCodec
+import com.gymtracker.app.data.local.entity.TemplateExerciseEntity
 import com.gymtracker.app.domain.model.ExecutionVariant
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -65,7 +66,18 @@ class CatalogueSeedTest {
         val blocks = database.workoutTemplateDao().getBlocks(template.id)
         assertEquals(listOf("WARMUP", "SUPERSET", "SUPERSET", "SUPERSET"), blocks.map { it.type })
         assertEquals(listOf(1, 3, 3, 3), blocks.map { it.rounds })
-        assertEquals(8, blocks.sumOf { database.workoutTemplateDao().getExercises(it.id).size })
+        assertEquals(7, blocks.sumOf { database.workoutTemplateDao().getExercises(it.id).size })
+        assertEquals(
+            listOf(
+                CatalogueIds.SIX_PLANK_VARIATIONS,
+                CatalogueIds.PULL_UPS, CatalogueIds.WEIGHTED_PUSH_UPS,
+                CatalogueIds.DIPS, CatalogueIds.DEADLIFTS,
+                CatalogueIds.BODYWEIGHT_ROWS, CatalogueIds.HIP_FLEXOR_COMPRESSION,
+            ),
+            blocks.flatMap { block ->
+                database.workoutTemplateDao().getExercises(block.id).map { it.exerciseId }
+            },
+        )
         val pullUps = database.workoutTemplateDao().getExercises(CatalogueIds.SUPERSET_1_BLOCK)
             .first { it.exerciseId == CatalogueIds.PULL_UPS }
         assertTrue(pullUps.roundTargets.orEmpty().contains("NEGATIVE"))
@@ -82,7 +94,10 @@ class CatalogueSeedTest {
         assertEquals(10, superset2.first { it.exerciseId == CatalogueIds.DEADLIFTS }.targetReps)
         assertEquals(80.0, requireNotNull(superset2.first { it.exerciseId == CatalogueIds.DEADLIFTS }.targetWeightKg), 0.0)
         val superset3 = database.workoutTemplateDao().getExercises(CatalogueIds.SUPERSET_3_BLOCK)
-        assertTrue(superset3.any { it.exerciseId == CatalogueIds.BOX_JUMPS && it.targetReps == 10 })
+        assertEquals(
+            listOf(CatalogueIds.BODYWEIGHT_ROWS, CatalogueIds.HIP_FLEXOR_COMPRESSION),
+            superset3.map { it.exerciseId },
+        )
         val rows = RoundTargetCodec.decode(superset3.first { it.exerciseId == CatalogueIds.BODYWEIGHT_ROWS }.roundTargets)
         (1..3).forEach { round ->
             assertEquals(9, rows[round]?.reps)
@@ -93,6 +108,32 @@ class CatalogueSeedTest {
         assertEquals(12, hipTargets[1]?.durationSeconds)
         assertEquals(12, hipTargets[2]?.reps)
         assertEquals(12, hipTargets[3]?.durationSeconds)
+    }
+
+    @Test
+    fun upgradingVersionThreeTemplateRemovesAccidentallyAddedBoxJumps() = runBlocking {
+        CatalogueSeeder(database).seed()
+        val dao = database.workoutTemplateDao()
+        val template = requireNotNull(dao.get(CatalogueIds.WORKOUT_TEMPLATE_1))
+        dao.update(template.copy(catalogVersion = 3))
+        dao.insertExercises(listOf(
+            TemplateExerciseEntity(
+                CatalogueIds.TEMPLATE_BOX_JUMPS,
+                CatalogueIds.SUPERSET_3_BLOCK,
+                CatalogueIds.BOX_JUMPS,
+                2,
+                targetReps = 10,
+            ),
+        ))
+
+        CatalogueSeeder(database).seed()
+
+        assertEquals(CatalogueData.TEMPLATE_VERSION, dao.get(CatalogueIds.WORKOUT_TEMPLATE_1)?.catalogVersion)
+        val superset3 = dao.getExercises(CatalogueIds.SUPERSET_3_BLOCK)
+        assertEquals(
+            listOf(CatalogueIds.BODYWEIGHT_ROWS, CatalogueIds.HIP_FLEXOR_COMPRESSION),
+            superset3.map { it.exerciseId },
+        )
     }
 
     @Test

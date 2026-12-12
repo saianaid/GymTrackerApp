@@ -11,7 +11,7 @@ import com.gymtracker.app.domain.model.ExecutionVariant
 import com.gymtracker.app.domain.model.RoundTarget
 
 object CatalogueData {
-    const val TEMPLATE_VERSION = 3
+    const val TEMPLATE_VERSION = 4
 
     val categories = listOf(
         CategoryEntity(CatalogueIds.UPPER_BODY, "Upper body", null, 0),
@@ -93,6 +93,5 @@ object CatalogueData {
                 1 to RoundTarget(durationSeconds = 12), 2 to RoundTarget(reps = 12), 3 to RoundTarget(durationSeconds = 12),
             )),
         ),
-        TemplateExerciseEntity(CatalogueIds.TEMPLATE_BOX_JUMPS, CatalogueIds.SUPERSET_3_BLOCK, CatalogueIds.BOX_JUMPS, 2, targetReps = 10),
     )
 }
