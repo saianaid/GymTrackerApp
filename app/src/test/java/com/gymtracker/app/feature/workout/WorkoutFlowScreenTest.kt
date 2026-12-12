@@ -180,6 +180,7 @@ class WorkoutFlowScreenTest {
 
     @Test
     fun activeWorkoutShowsSavedStructureAndConfirmsLeavingWithoutAbandoningIt() {
+        val warmupBlockId = UUID.randomUUID()
         val structure = WorkoutSessionStructure(
             session = WorkoutSession(
                 id = UUID.randomUUID(),
@@ -190,12 +191,12 @@ class WorkoutFlowScreenTest {
                 startedAt = Instant.parse("2026-01-01T10:00:00Z"),
                 completedAt = null,
                 notes = null,
-                currentBlockId = null,
+                currentBlockId = warmupBlockId,
                 currentRoundNumber = 1,
             ),
             blocks = listOf(
                 WorkoutSessionBlock(
-                    id = UUID.randomUUID(),
+                    id = warmupBlockId,
                     type = WorkoutBlockType.WARMUP,
                     sortOrder = 0,
                     rounds = 1,
@@ -372,6 +373,13 @@ class WorkoutFlowScreenTest {
                 onGoHome = {},
                 onRecordResult = { _, _, result -> savedResult = result },
                 onSavePosition = { _, _, exerciseId -> savedPosition = exerciseId },
+                onMarkComplete = { _, _, result, nextBlockId, nextRound, nextExerciseId, onSaved ->
+                    savedResult = result.copy(isCompleted = true)
+                    assertEquals(warmupBlockId, nextBlockId)
+                    assertEquals(1, nextRound)
+                    savedPosition = nextExerciseId
+                    onSaved()
+                },
             )
         }
 
@@ -387,8 +395,9 @@ class WorkoutFlowScreenTest {
         assertEquals(12, savedResult?.actualReps)
         composeRule.onNodeWithText("Mark complete").performClick()
         assertTrue(savedResult?.isCompleted == true)
-        composeRule.onNodeWithText("Next").performClick()
         assertEquals(second.id, savedPosition)
+        composeRule.onNodeWithText("Squats").assertIsDisplayed()
+        composeRule.onNodeWithText("Exercise 2 of 2").assertIsDisplayed()
     }
 
     @Test
@@ -425,8 +434,9 @@ class WorkoutFlowScreenTest {
         }
 
         composeRule.onNodeWithText("STRENGTH").assertIsDisplayed()
-        composeRule.onNodeWithText("Superset 1 of 1").assertIsDisplayed()
-        composeRule.onNodeWithText("Round 1 of 1 · 1 exercise").assertIsDisplayed()
+        composeRule.onNodeWithText("1 of 1").assertIsDisplayed()
+        composeRule.onNodeWithTag("superset-round-selector").assertIsDisplayed()
+        composeRule.onNodeWithText("R1").assertIsDisplayed()
         composeRule.onNodeWithText("Bench press").assertIsDisplayed()
         composeRule.onNodeWithTag("actual-reps").assertIsDisplayed()
         composeRule.onNodeWithTag("actual-weight").assertIsDisplayed()
@@ -512,8 +522,9 @@ class WorkoutFlowScreenTest {
         }
 
         composeRule.onNodeWithText("STRENGTH").assertIsDisplayed()
-        composeRule.onNodeWithText("Superset 1 of 1").assertIsDisplayed()
-        composeRule.onNodeWithText("Round 1 of 2 · 2 exercises").assertIsDisplayed()
+        composeRule.onNodeWithText("1 of 1").assertIsDisplayed()
+        composeRule.onNodeWithTag("superset-round-selector").assertIsDisplayed()
+        composeRule.onNodeWithText("R1").assertIsDisplayed()
         composeRule.onNodeWithText("Pull-ups").assertIsDisplayed()
         composeRule.onNodeWithText("Weighted push-ups").assertIsDisplayed()
         composeRule.onAllNodesWithTag("actual-reps").assertCountEquals(2)
@@ -531,10 +542,12 @@ class WorkoutFlowScreenTest {
         composeRule.onAllNodesWithText("Mark complete")[0].performClick()
 
         composeRule.onNodeWithTag("workout-next").performClick()
-        composeRule.onNodeWithText("Round 2 of 2 · 2 exercises").assertIsDisplayed()
+        assertEquals(2, screenStructure.session.currentRoundNumber)
+        composeRule.onNodeWithText("R2").assertIsDisplayed()
         composeRule.onNodeWithTag("workout-previous").performClick()
         composeRule.onNodeWithTag("workout-previous").performClick()
-        composeRule.onNodeWithText("Round 1 of 2 · 2 exercises").assertIsDisplayed()
+        assertEquals(1, screenStructure.session.currentRoundNumber)
+        composeRule.onNodeWithText("R1 ✓").assertIsDisplayed()
         composeRule.onAllNodesWithTag("actual-reps")[0].assertTextContains("8")
         composeRule.onAllNodesWithTag("actual-weight")[0].assertTextContains("5.0")
         composeRule.onAllNodesWithTag("actual-reps")[1].assertTextContains("12")
@@ -562,7 +575,7 @@ class WorkoutFlowScreenTest {
 
         composeRule.onNodeWithTag("workout-next").assertDoesNotExist()
         composeRule.onNodeWithTag("finish-workout").assertIsDisplayed().assertIsEnabled().performClick()
-        composeRule.onNodeWithText("Finish workout?").assertIsDisplayed()
+        composeRule.onNodeWithText("Workout ready to finish").assertIsDisplayed()
         composeRule.onNodeWithText("1 exercise round is incomplete", substring = true).assertIsDisplayed()
         composeRule.onNodeWithText("Return to workout").performClick()
         assertTrue(!finished)
@@ -572,9 +585,9 @@ class WorkoutFlowScreenTest {
         composeRule.onNodeWithTag("cardio-section").assertIsDisplayed()
         composeRule.onNodeWithTag("finish-workout").assertIsDisplayed().assertIsEnabled()
         composeRule.onNodeWithTag("workout-previous").performClick()
-        composeRule.onNodeWithText("Round 1 of 1 · 1 exercise").assertIsDisplayed()
+        composeRule.onNodeWithText("R1").assertIsDisplayed()
         composeRule.onNodeWithTag("finish-workout").assertIsDisplayed().performClick()
-        composeRule.onNodeWithText("Finish workout?").assertIsDisplayed()
+        composeRule.onNodeWithText("Workout ready to finish").assertIsDisplayed()
         composeRule.onNodeWithText("Finish workout").performClick()
         assertTrue(finished)
     }
@@ -615,20 +628,35 @@ class WorkoutFlowScreenTest {
         composeRule.onNodeWithText("Exercise 2 of 2").assertIsDisplayed()
         composeRule.onNodeWithTag("workout-next").performClick()
         assertEquals(Triple(strengthBlockId, 1, strengthFirst.id), savedPosition)
-        composeRule.onNodeWithText("Superset 1 of 2").assertIsDisplayed()
-        composeRule.onNodeWithText("Round 1 of 2 · 2 exercises").assertIsDisplayed()
+        composeRule.onNodeWithText("1 of 2").assertIsDisplayed()
+        composeRule.onNodeWithTag("superset-round-selector").assertIsDisplayed()
+        composeRule.onNodeWithText("R1").assertIsDisplayed()
         composeRule.onNodeWithText("Bench press").assertIsDisplayed()
         composeRule.onNodeWithText("Row").assertIsDisplayed()
         composeRule.onNodeWithTag("workout-next").performClick()
+        assertEquals(Triple(strengthBlockId, 1, strengthSecond.id), savedPosition)
+        composeRule.onNodeWithText("R1").assertIsDisplayed()
+        composeRule.onNodeWithText("Row").assertIsDisplayed()
+        composeRule.onNodeWithTag("workout-next").performClick()
         assertEquals(Triple(strengthBlockId, 2, strengthFirst.id), savedPosition)
-        composeRule.onNodeWithText("Round 2 of 2 · 2 exercises").assertIsDisplayed()
+        composeRule.onNodeWithText("R2").assertIsDisplayed()
+        composeRule.onNodeWithTag("workout-next").performClick()
+        assertEquals(Triple(strengthBlockId, 2, strengthSecond.id), savedPosition)
+        composeRule.onNodeWithText("R2").assertIsDisplayed()
         composeRule.onNodeWithTag("workout-next").performClick()
         assertEquals(Triple(secondStrengthBlockId, 1, nextSupersetExercise.id), savedPosition)
-        composeRule.onNodeWithText("Superset 2 of 2").assertIsDisplayed()
+        composeRule.onNodeWithText("2 of 2").assertIsDisplayed()
+        composeRule.onNodeWithText("R1").assertIsDisplayed()
         composeRule.onNodeWithTag("finish-workout").assertIsDisplayed().assertIsEnabled()
 
         composeRule.onNodeWithTag("workout-previous").performClick()
+        assertEquals(Triple(strengthBlockId, 2, strengthSecond.id), savedPosition)
+        composeRule.onNodeWithText("R2").assertIsDisplayed()
+        composeRule.onNodeWithTag("workout-previous").performClick()
         assertEquals(Triple(strengthBlockId, 2, strengthFirst.id), savedPosition)
+        composeRule.onNodeWithTag("workout-previous").performClick()
+        assertEquals(Triple(strengthBlockId, 1, strengthSecond.id), savedPosition)
+        composeRule.onNodeWithText("R1").assertIsDisplayed()
         composeRule.onNodeWithTag("workout-previous").performClick()
         assertEquals(Triple(strengthBlockId, 1, strengthFirst.id), savedPosition)
         composeRule.onNodeWithTag("workout-previous").performClick()
@@ -658,7 +686,10 @@ class WorkoutFlowScreenTest {
                     ),
                 ),
                 onGoHome = {},
-                onSkipExercise = { _, _ -> wasSkipped = true },
+                onSkipAndAdvance = { _, _, _, _, _, onSaved ->
+                    wasSkipped = true
+                    onSaved()
+                },
             )
         }
         composeRule.onNodeWithTag("skip-exercise").assertIsDisplayed().performClick()
