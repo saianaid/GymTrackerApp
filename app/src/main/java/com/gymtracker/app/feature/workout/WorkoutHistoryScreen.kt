@@ -30,6 +30,10 @@ fun WorkoutHistoryScreen(
     onDelete: (Set<UUID>) -> Unit = {},
     onClear: () -> Unit = {},
     onExport: (Set<UUID>) -> Unit = {},
+    onImport: () -> Unit = {},
+    importPreview: WorkoutHistoryCsv.Preview? = null,
+    onConfirmImport: () -> Unit = {},
+    onCancelImport: () -> Unit = {},
 ) {
     var pendingDelete by remember { mutableStateOf<Set<UUID>>(emptySet()) }
     var pendingDiscard by remember { mutableStateOf<WorkoutSession?>(null) }
@@ -40,6 +44,20 @@ fun WorkoutHistoryScreen(
     var fromMillis by remember { mutableLongStateOf(0L) }
     var toMillis by remember { mutableLongStateOf(Long.MAX_VALUE) }
     var dateDialog by remember { mutableStateOf(false) }
+    importPreview?.let { preview ->
+        val existingIds = sessions.map { it.id }.toSet()
+        val duplicates = preview.workouts.count { it.id in existingIds }
+        AlertDialog(
+            onDismissRequest = onCancelImport,
+            title = { Text("Import workout history?") },
+            text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("${preview.workouts.size} workouts · ${preview.exerciseRecords} exercise records · ${preview.cardioEntries} cardio entries · $duplicates duplicates will be skipped")
+                preview.workouts.forEach { workout -> Text("${workout.name} · ${dateFormatterImport.format(workout.date)}") }
+            } },
+            confirmButton = { TextButton(onClick = onConfirmImport) { Text("Import") } },
+            dismissButton = { TextButton(onClick = onCancelImport) { Text("Cancel") } },
+        )
+    }
     if (pendingDelete.isNotEmpty()) AlertDialog(
         onDismissRequest = { pendingDelete = emptySet() },
         title = { Text(if (pendingDelete.size == 1) "Delete workout permanently?" else "Delete workouts permanently?") },
@@ -82,7 +100,12 @@ fun WorkoutHistoryScreen(
     val dateFormatter = remember { DateTimeFormatter.ofPattern("MMM d, yyyy · h:mm a").withZone(ZoneId.systemDefault()) }
     Scaffold(topBar = { TopAppBar(title = { Text("Workout History") }, navigationIcon = { TextButton(onClick = onBack) { Text("Back") } }) }) { padding ->
         LazyColumn(Modifier.fillMaxSize().padding(padding).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (completed.isEmpty() && unfinished.isEmpty()) item { Text("No completed workouts yet. Finish a workout to build your history.", Modifier.padding(vertical = 24.dp)) }
+            if (completed.isEmpty()) item {
+                Column(Modifier.padding(vertical = 24.dp)) {
+                    if (unfinished.isEmpty()) Text("No completed workouts yet. Finish a workout to build your history.")
+                    TextButton(onClick = onImport, modifier = Modifier.testTag("history-import")) { Text("Import CSV") }
+                }
+            }
             if (completed.isNotEmpty()) {
                 item { Text("COMPLETED WORKOUTS", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary) }
                 item {
@@ -111,6 +134,7 @@ fun WorkoutHistoryScreen(
                         ) {
                             TextButton(onClick = { selected = filtered.map { it.id }.toSet() }, modifier = Modifier.testTag("history-select-all")) { Text("Select all", maxLines = 1, softWrap = false) }
                             TextButton(enabled = selected.isNotEmpty() || filtered.isNotEmpty(), onClick = { onExport(selected.ifEmpty { filtered.map { it.id }.toSet() }) }, modifier = Modifier.testTag("history-export")) { Text("Export CSV", maxLines = 1, softWrap = false) }
+                            TextButton(onClick = onImport, modifier = Modifier.testTag("history-import")) { Text("Import CSV", maxLines = 1, softWrap = false) }
                             TextButton(enabled = selected.isNotEmpty(), onClick = { pendingDelete = selected }, modifier = Modifier.testTag("history-delete-selected")) { Text("Delete selected", maxLines = 1, softWrap = false) }
                         }
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
@@ -169,3 +193,5 @@ fun WorkoutHistoryScreen(
         }
     }
 }
+
+private val dateFormatterImport = DateTimeFormatter.ofPattern("MMM d, yyyy · h:mm a").withZone(ZoneId.systemDefault())

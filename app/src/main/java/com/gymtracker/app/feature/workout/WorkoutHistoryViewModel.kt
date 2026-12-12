@@ -21,6 +21,7 @@ import kotlinx.coroutines.flow.stateIn
 @HiltViewModel
 class WorkoutHistoryViewModel @Inject constructor(
     private val sessionRepository: WorkoutSessionRepository,
+    private val csvImporter: WorkoutHistoryCsvImporter,
 ) : ViewModel() {
     private val deleting = AtomicBoolean(false)
     val sessions: StateFlow<List<WorkoutSession>> = sessionRepository.observeSessions()
@@ -77,6 +78,13 @@ class WorkoutHistoryViewModel @Inject constructor(
     }
     fun exportCsv(ids: Set<UUID>, onReady: (String) -> Unit) {
         viewModelScope.launch { onReady(csv(ids)) }
+    }
+    fun importCsv(preview: WorkoutHistoryCsv.Preview, onDone: (String) -> Unit) {
+        viewModelScope.launch {
+            runCatching { csvImporter.import(preview) }
+                .onSuccess { onDone("Imported ${it.imported} workout${if (it.imported == 1) "" else "s"}; skipped ${it.skipped} duplicate${if (it.skipped == 1) "" else "s"}.") }
+                .onFailure { onDone("Could not import CSV: ${it.message ?: "unknown error"}") }
+        }
     }
 }
 

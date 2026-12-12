@@ -194,6 +194,14 @@ fun AppNavHost() {
                 val structures = viewModel.structures.collectAsStateWithLifecycle().value
                 val context = LocalContext.current
                 var csvToSave by remember { mutableStateOf<String?>(null) }
+                var importPreview by remember { mutableStateOf<com.gymtracker.app.feature.workout.WorkoutHistoryCsv.Preview?>(null) }
+                val openCsv = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+                    if (uri != null) runCatching {
+                        val text = requireNotNull(context.contentResolver.openInputStream(uri)).bufferedReader().use { it.readText() }
+                        com.gymtracker.app.feature.workout.WorkoutHistoryCsv.parse(text)
+                    }.onSuccess { importPreview = it }
+                        .onFailure { Toast.makeText(context, "Could not read CSV: ${it.message}", Toast.LENGTH_LONG).show() }
+                }
                 val saveCsv = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
                     val content = csvToSave
                     if (uri != null && content != null) {
@@ -221,6 +229,16 @@ fun AppNavHost() {
                             csvToSave = csv
                             val stamp = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss"))
                             saveCsv.launch("GymTracker_History_$stamp.csv")
+                        }
+                    },
+                    onImport = { openCsv.launch(arrayOf("text/*", "application/csv", "application/vnd.ms-excel")) },
+                    importPreview = importPreview,
+                    onCancelImport = { importPreview = null },
+                    onConfirmImport = {
+                        val preview = importPreview
+                        if (preview != null) viewModel.importCsv(preview) { message ->
+                            importPreview = null
+                            Toast.makeText(context, message, Toast.LENGTH_LONG).show()
                         }
                     },
                 )
