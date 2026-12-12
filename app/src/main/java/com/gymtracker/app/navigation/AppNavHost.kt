@@ -26,6 +26,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import java.util.UUID
@@ -77,7 +78,11 @@ fun AppNavHost() {
                 }
             }
         }) { rootPadding ->
-        NavHost(navController = navController, startDestination = "home", modifier = Modifier.padding(rootPadding)) {
+        NavHost(
+            navController = navController,
+            startDestination = "home",
+            modifier = Modifier.padding(rootPadding).consumeWindowInsets(rootPadding),
+        ) {
             composable("home") {
                 val viewModel: HomeViewModel = hiltViewModel()
                 val state = viewModel.uiState.collectAsStateWithLifecycle().value

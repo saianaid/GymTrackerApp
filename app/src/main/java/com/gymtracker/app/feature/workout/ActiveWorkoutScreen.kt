@@ -370,7 +370,7 @@ fun ActiveWorkoutScreen(
     val sectionContext = when {
         cardioSelected -> "Optional final stage"
         currentBlock?.type == WorkoutBlockType.WARMUP -> "Warm-up"
-        currentBlock?.type == WorkoutBlockType.SUPERSET -> "Superset $supersetPosition of ${supersets.size}"
+        currentBlock?.type == WorkoutBlockType.SUPERSET -> "$supersetPosition of ${supersets.size}"
         else -> "No sections yet"
     }
     val positionContext = when {
@@ -381,7 +381,7 @@ fun ActiveWorkoutScreen(
             else "After all workout sections · ${entries.size} ${if (entries.size == 1) "entry" else "entries"} · $minutes min"
         }
         currentBlock?.type == WorkoutBlockType.SUPERSET ->
-            "Round $currentRound of ${currentBlock.rounds} · ${eligibleExercises.size} ${if (eligibleExercises.size == 1) "exercise" else "exercises"}"
+            ""
         currentBlock?.type == WorkoutBlockType.WARMUP ->
             "Exercise $exercisePosition of ${eligibleExercises.size}"
         else -> "Add sections to begin"
@@ -734,20 +734,29 @@ private fun WorkoutProgressHeader(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     style = MaterialTheme.typography.labelMedium,
                 )
+                if (positionContext.isBlank()) {
+                    TextButton(
+                        enabled = overviewEnabled,
+                        onClick = onOverview,
+                        modifier = Modifier.testTag("exercise-overview"),
+                    ) { Text("Overview") }
+                }
             }
-            Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                Text(
-                    positionContext,
-                    modifier = Modifier.weight(1f),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    style = MaterialTheme.typography.bodySmall,
-                    maxLines = 2,
-                )
-                TextButton(
-                    enabled = overviewEnabled,
-                    onClick = onOverview,
-                    modifier = Modifier.testTag("exercise-overview"),
-                ) { Text("Overview") }
+            if (positionContext.isNotBlank()) {
+                Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                    Text(
+                        positionContext,
+                        modifier = Modifier.weight(1f),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.bodySmall,
+                        maxLines = 2,
+                    )
+                    TextButton(
+                        enabled = overviewEnabled,
+                        onClick = onOverview,
+                        modifier = Modifier.testTag("exercise-overview"),
+                    ) { Text("Overview") }
+                }
             }
         }
     }
@@ -1159,14 +1168,20 @@ private fun ExecutionCard(
             }
             if (exercise.tracksReps) {
                 Box {
-                    Surface(
-                        onClick = { showVariantMenu = true },
-                        modifier = Modifier.height(36.dp).testTag("execution-variant"),
-                        color = MaterialTheme.colorScheme.surfaceVariant,
-                        contentColor = MaterialTheme.colorScheme.primary,
+                    Box(
+                        modifier = Modifier.height(48.dp)
+                            .clickable { showVariantMenu = true }
+                            .testTag("execution-variant"),
+                        contentAlignment = androidx.compose.ui.Alignment.CenterStart,
                     ) {
-                        Box(Modifier.padding(horizontal = 6.dp), contentAlignment = androidx.compose.ui.Alignment.Center) {
-                            Text("Execution: ${actualVariant?.name?.lowercase()?.replace('_', ' ') ?: "regular"}", style = MaterialTheme.typography.labelMedium)
+                        Surface(
+                            shape = MaterialTheme.shapes.small,
+                            color = MaterialTheme.colorScheme.surfaceVariant,
+                            contentColor = MaterialTheme.colorScheme.primary,
+                        ) {
+                            Box(Modifier.padding(horizontal = 8.dp, vertical = 3.dp), contentAlignment = androidx.compose.ui.Alignment.Center) {
+                                Text("Execution: ${actualVariant?.name?.lowercase()?.replace('_', ' ') ?: "regular"}", style = MaterialTheme.typography.labelSmall)
+                            }
                         }
                     }
                     DropdownMenu(expanded = showVariantMenu, onDismissRequest = { showVariantMenu = false }) {

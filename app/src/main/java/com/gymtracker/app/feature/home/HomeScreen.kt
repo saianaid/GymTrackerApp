@@ -26,6 +26,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import com.gymtracker.app.BuildConfig
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.gymtracker.app.domain.model.WorkoutSession
@@ -117,16 +118,18 @@ fun HomeScreen(
                     Text("Exercise Library")
                 }
             }
-            item {
-                Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
-                    Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("Testing data", style = MaterialTheme.typography.titleMedium)
-                        Text("Create about six months of marked synthetic history in this app database.", style = MaterialTheme.typography.bodySmall)
-                        OutlinedButton(onClick = onGenerateSyntheticData, modifier = Modifier.fillMaxWidth().testTag("generate-synthetic-data")) {
-                            Text("Reset and generate synthetic history")
-                        }
-                        TextButton(onClick = onRemoveSyntheticData, modifier = Modifier.fillMaxWidth().testTag("remove-synthetic-data")) {
-                            Text("Remove synthetic history")
+            if (BuildConfig.DEBUG) {
+                item {
+                    Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
+                        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text("Testing data", style = MaterialTheme.typography.titleMedium)
+                            Text("Create about six months of marked synthetic history in this app database.", style = MaterialTheme.typography.bodySmall)
+                            OutlinedButton(onClick = onGenerateSyntheticData, modifier = Modifier.fillMaxWidth().testTag("generate-synthetic-data")) {
+                                Text("Reset and generate synthetic history")
+                            }
+                            TextButton(onClick = onRemoveSyntheticData, modifier = Modifier.fillMaxWidth().testTag("remove-synthetic-data")) {
+                                Text("Remove synthetic history")
+                            }
                         }
                     }
                 }
