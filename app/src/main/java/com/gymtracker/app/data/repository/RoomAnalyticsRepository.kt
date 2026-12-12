@@ -191,6 +191,7 @@ private fun com.gymtracker.app.data.local.dao.ExerciseSetHistoryRow.toDomain() =
     componentHolds = if (componentPosition != null && componentDurationSeconds != null) {
         listOf(ExerciseHoldMeasurement(componentPosition, componentName ?: "Hold ${componentPosition + 1}", componentDurationSeconds))
     } else emptyList(),
+    executionVariant = executionVariant?.let { runCatching { com.gymtracker.app.domain.model.ExecutionVariant.valueOf(it) }.getOrNull() },
 )
 
 private fun ExerciseSessionAggregateRow.toDomain() = ExerciseSessionMetrics(
@@ -207,6 +208,7 @@ private fun ExerciseSessionAggregateRow.toDomain() = ExerciseSessionMetrics(
     externalLoadVolumeKgReps = externalLoadVolumeKgReps,
     addedWeightVolumeKgReps = addedWeightVolumeKgReps,
     maximumHoldSeconds = maximumHoldSeconds,
+    executionVariant = executionVariant?.let { runCatching { com.gymtracker.app.domain.model.ExecutionVariant.valueOf(it) }.getOrNull() },
 )
 
 private fun weekStart(date: LocalDate): LocalDate = date.with(java.time.DayOfWeek.MONDAY)

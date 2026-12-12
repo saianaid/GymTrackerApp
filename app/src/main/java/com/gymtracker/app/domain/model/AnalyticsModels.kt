@@ -80,6 +80,7 @@ data class PersonalRecord(
     val sessionId: UUID,
     val workoutName: String?,
     val achievedAt: Instant,
+    val executionVariant: ExecutionVariant? = null,
 )
 
 data class ExerciseSetPerformance(
@@ -90,6 +91,7 @@ data class ExerciseSetPerformance(
     val holdDurationSeconds: Int?,
     val componentHoldsSeconds: Map<Int, Int>,
     val estimatedOneRepMaxKg: Double?,
+    val executionVariant: ExecutionVariant? = null,
 )
 
 data class ExerciseHoldMeasurement(val position: Int, val name: String, val durationSeconds: Int)
@@ -108,6 +110,7 @@ data class ExerciseSetHistoryRecord(
     val externalWeightKg: Double?,
     val holdDurationSeconds: Int?,
     val componentHolds: List<ExerciseHoldMeasurement>,
+    val executionVariant: ExecutionVariant? = null,
 )
 
 data class ExerciseSessionMetrics(
@@ -124,6 +127,7 @@ data class ExerciseSessionMetrics(
     val externalLoadVolumeKgReps: Double?,
     val addedWeightVolumeKgReps: Double?,
     val maximumHoldSeconds: Int?,
+    val executionVariant: ExecutionVariant? = null,
 )
 
 data class ExerciseWorkoutPerformance(
@@ -135,6 +139,7 @@ data class ExerciseWorkoutPerformance(
     val externalLoadVolumeKgReps: Double?,
     val addedWeightVolumeKgReps: Double?,
     val bestSet: ExerciseSetPerformance?,
+    val executionVariant: ExecutionVariant? = null,
 )
 
 data class ExercisePerformanceHistory(

@@ -44,6 +44,7 @@ data class WorkoutSessionExercise(
     val target: ExerciseTarget,
     val results: List<SetResult> = emptyList(),
     val metricProfile: ExerciseMetricProfile = ExerciseMetricProfile.BODYWEIGHT_STRENGTH,
+    val roundTargets: Map<Int, RoundTarget> = emptyMap(),
 )
 
 enum class SessionStatus {
@@ -64,6 +65,7 @@ data class SetResult(
     val completedAt: Instant?,
     val componentDurationsSeconds: Map<Int, Int>,
     val isSkipped: Boolean = false,
+    val actualExecutionVariant: ExecutionVariant? = null,
 )
 
 data class SetResultInput(
@@ -74,6 +76,7 @@ data class SetResultInput(
     val isCompleted: Boolean = false,
     val completedAt: Instant? = null,
     val isSkipped: Boolean = false,
+    val actualExecutionVariant: ExecutionVariant? = null,
 )
 
 data class PreviousPerformance(

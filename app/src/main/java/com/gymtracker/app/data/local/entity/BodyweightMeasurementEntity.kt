@@ -9,4 +9,5 @@ data class BodyweightMeasurementEntity(
     @PrimaryKey val id: String,
     val measuredAt: Long,
     val weightKg: Double,
+    @androidx.room.ColumnInfo(defaultValue = "0") val isSynthetic: Boolean = false,
 )

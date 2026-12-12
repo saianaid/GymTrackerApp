@@ -6,9 +6,12 @@ import com.gymtracker.app.data.local.entity.ExerciseEntity
 import com.gymtracker.app.data.local.entity.TemplateBlockEntity
 import com.gymtracker.app.data.local.entity.TemplateExerciseEntity
 import com.gymtracker.app.data.local.entity.WorkoutTemplateEntity
+import com.gymtracker.app.data.repository.RoundTargetCodec
+import com.gymtracker.app.domain.model.ExecutionVariant
+import com.gymtracker.app.domain.model.RoundTarget
 
 object CatalogueData {
-    const val TEMPLATE_VERSION = 1
+    const val TEMPLATE_VERSION = 3
 
     val categories = listOf(
         CategoryEntity(CatalogueIds.UPPER_BODY, "Upper body", null, 0),
@@ -35,7 +38,7 @@ object CatalogueData {
         ExerciseEntity(CatalogueIds.DIPS, "Dips", CatalogueIds.PUSH_VERTICAL, true, false, true, externalWeightOptional = true, metricProfile = "BODYWEIGHT_STRENGTH"),
         ExerciseEntity(CatalogueIds.PUSH_UPS, "Push-ups", CatalogueIds.PUSH_HORIZONTAL, true, false, false, metricProfile = "BODYWEIGHT_STRENGTH"),
         ExerciseEntity(CatalogueIds.WEIGHTED_PUSH_UPS, "Weighted push-ups", CatalogueIds.PUSH_HORIZONTAL, true, false, true, metricProfile = "BODYWEIGHT_STRENGTH"),
-        ExerciseEntity(CatalogueIds.BODYWEIGHT_ROWS, "Bodyweight Rows", CatalogueIds.PULL_HORIZONTAL, true, false, true, metricProfile = "BODYWEIGHT_STRENGTH"),
+        ExerciseEntity(CatalogueIds.BODYWEIGHT_ROWS, "Bodyweight Rows", CatalogueIds.PULL_HORIZONTAL, true, false, false, metricProfile = "BODYWEIGHT_STRENGTH"),
         ExerciseEntity(CatalogueIds.LATERAL_RAISES, "Lateral raises", CatalogueIds.SHOULDER_ISOLATION, true, false, true, metricProfile = "WEIGHTED_STRENGTH"),
         ExerciseEntity(CatalogueIds.DEADLIFTS, "Deadlifts", CatalogueIds.LOWER_COMPOUND, true, false, true, metricProfile = "WEIGHTED_STRENGTH"),
         ExerciseEntity(CatalogueIds.BOX_JUMPS, "Box jumps", CatalogueIds.LOWER_EXPLOSIVE, true, false, false, metricProfile = "EXPLOSIVE"),
@@ -72,16 +75,24 @@ object CatalogueData {
 
     val templateExercises = listOf(
         TemplateExerciseEntity(CatalogueIds.TEMPLATE_PLANKS, CatalogueIds.WARMUP_BLOCK, CatalogueIds.SIX_PLANK_VARIATIONS, 0),
-        TemplateExerciseEntity(CatalogueIds.TEMPLATE_PULL_UPS, CatalogueIds.SUPERSET_1_BLOCK, CatalogueIds.PULL_UPS, 0),
-        TemplateExerciseEntity(CatalogueIds.TEMPLATE_WEIGHTED_PUSH_UPS, CatalogueIds.SUPERSET_1_BLOCK, CatalogueIds.WEIGHTED_PUSH_UPS, 1),
-        TemplateExerciseEntity(CatalogueIds.TEMPLATE_DIPS, CatalogueIds.SUPERSET_2_BLOCK, CatalogueIds.DIPS, 0),
-        TemplateExerciseEntity(CatalogueIds.TEMPLATE_DEADLIFTS, CatalogueIds.SUPERSET_2_BLOCK, CatalogueIds.DEADLIFTS, 1),
-        TemplateExerciseEntity(CatalogueIds.TEMPLATE_ROWS, CatalogueIds.SUPERSET_3_BLOCK, CatalogueIds.BODYWEIGHT_ROWS, 0),
+        TemplateExerciseEntity(CatalogueIds.TEMPLATE_PULL_UPS, CatalogueIds.SUPERSET_1_BLOCK, CatalogueIds.PULL_UPS, 0, roundTargets = RoundTargetCodec.encode(mapOf(
+            1 to RoundTarget(reps = 5, executionVariant = ExecutionVariant.REGULAR),
+            2 to RoundTarget(reps = 7, executionVariant = ExecutionVariant.NEGATIVE),
+            3 to RoundTarget(reps = 7, executionVariant = ExecutionVariant.NEGATIVE),
+        ))),
+        TemplateExerciseEntity(CatalogueIds.TEMPLATE_WEIGHTED_PUSH_UPS, CatalogueIds.SUPERSET_1_BLOCK, CatalogueIds.WEIGHTED_PUSH_UPS, 1, roundTargets = RoundTargetCodec.encode((1..3).associateWith { RoundTarget(reps = 12, externalWeightKg = 5.0, executionVariant = ExecutionVariant.WEIGHTED) })),
+        TemplateExerciseEntity(CatalogueIds.TEMPLATE_DIPS, CatalogueIds.SUPERSET_2_BLOCK, CatalogueIds.DIPS, 0, targetReps = 9),
+        TemplateExerciseEntity(CatalogueIds.TEMPLATE_DEADLIFTS, CatalogueIds.SUPERSET_2_BLOCK, CatalogueIds.DEADLIFTS, 1, targetReps = 10, targetWeightKg = 80.0),
+        TemplateExerciseEntity(CatalogueIds.TEMPLATE_ROWS, CatalogueIds.SUPERSET_3_BLOCK, CatalogueIds.BODYWEIGHT_ROWS, 0, roundTargets = RoundTargetCodec.encode((1..3).associateWith { RoundTarget(reps = 9, executionVariant = ExecutionVariant.BODYWEIGHT) })),
         TemplateExerciseEntity(
             CatalogueIds.TEMPLATE_HIP_FLEXOR_COMPRESSION,
             CatalogueIds.SUPERSET_3_BLOCK,
             CatalogueIds.HIP_FLEXOR_COMPRESSION,
             1,
+            roundTargets = RoundTargetCodec.encode(mapOf(
+                1 to RoundTarget(durationSeconds = 12), 2 to RoundTarget(reps = 12), 3 to RoundTarget(durationSeconds = 12),
+            )),
         ),
+        TemplateExerciseEntity(CatalogueIds.TEMPLATE_BOX_JUMPS, CatalogueIds.SUPERSET_3_BLOCK, CatalogueIds.BOX_JUMPS, 2, targetReps = 10),
     )
 }

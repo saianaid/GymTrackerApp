@@ -38,4 +38,5 @@ data class SessionExerciseEntity(
     val targetDurationSeconds: Int? = null,
     val targetWeightKg: Double? = null,
     @ColumnInfo(defaultValue = "'BODYWEIGHT_STRENGTH'") val metricProfile: String = "BODYWEIGHT_STRENGTH",
+    val roundTargets: String? = null,
 )

@@ -39,6 +39,7 @@ class RoomWorkoutTemplateRepository @Inject constructor(
                             durationSeconds = exercise.targetDurationSeconds,
                             weightKg = exercise.targetWeightKg,
                         ),
+                        roundTargets = RoundTargetCodec.decode(exercise.roundTargets),
                     )
                 },
             )

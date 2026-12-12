@@ -53,4 +53,5 @@ object CatalogueIds {
     const val TEMPLATE_DEADLIFTS = "716f22f7-0f7e-514c-b17f-a6287430008f"
     const val TEMPLATE_ROWS = "b2ab4183-8ca2-5feb-b3c6-b171f60842bf"
     const val TEMPLATE_HIP_FLEXOR_COMPRESSION = "96be55db-df30-548d-ab19-01102a0bab9b"
+    const val TEMPLATE_BOX_JUMPS = "e2d5a928-cd56-4cb7-bdd1-1b1db68285e6"
 }

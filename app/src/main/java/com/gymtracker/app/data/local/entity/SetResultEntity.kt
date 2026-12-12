@@ -32,4 +32,5 @@ data class SetResultEntity(
     val isCompleted: Boolean,
     val completedAt: Long?,
     @ColumnInfo(defaultValue = "0") val isSkipped: Boolean = false,
+    val actualExecutionVariant: String? = null,
 )

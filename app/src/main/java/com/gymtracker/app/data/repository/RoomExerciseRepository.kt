@@ -102,4 +102,5 @@ internal fun SetResultEntity.toDomain(componentDurations: Map<Int, Int> = emptyM
     completedAt = completedAt?.let(Instant::ofEpochMilli),
     componentDurationsSeconds = componentDurations,
     isSkipped = isSkipped,
+    actualExecutionVariant = actualExecutionVariant?.let { runCatching { com.gymtracker.app.domain.model.ExecutionVariant.valueOf(it) }.getOrNull() },
 )

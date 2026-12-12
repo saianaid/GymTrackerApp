@@ -4,12 +4,14 @@ import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.gymtracker.app.data.catalogue.CatalogueIds
+import com.gymtracker.app.data.catalogue.CatalogueData
 import com.gymtracker.app.data.catalogue.CatalogueSeeder
 import com.gymtracker.app.data.local.AppDatabase
 import com.gymtracker.app.domain.model.ExerciseTarget
 import com.gymtracker.app.domain.model.CardioActivityType
 import com.gymtracker.app.domain.model.SetResultInput
 import com.gymtracker.app.domain.model.SessionStatus
+import com.gymtracker.app.domain.model.ExecutionVariant
 import com.gymtracker.app.domain.model.WorkoutBlockType
 import com.gymtracker.app.domain.repository.ResultsWouldBeDeletedException
 import com.gymtracker.app.domain.usecase.StartBlankWorkout
@@ -74,7 +76,7 @@ class RoomWorkoutSessionRepositoryTest {
         val dao = database.workoutSessionDao()
         val session = requireNotNull(dao.getById(sessionId.toString()))
         assertEquals(CatalogueIds.WORKOUT_TEMPLATE_1, session.templateId)
-        assertEquals(1, session.templateCatalogVersion)
+        assertEquals(CatalogueData.TEMPLATE_VERSION, session.templateCatalogVersion)
 
         val templateBlocks = database.workoutTemplateDao().getBlocks(CatalogueIds.WORKOUT_TEMPLATE_1)
         val sessionBlocks = dao.getBlocks(sessionId.toString())
@@ -134,6 +136,42 @@ class RoomWorkoutSessionRepositoryTest {
         assertEquals(12, dao.getResult(addedExerciseId.toString(), 2)?.actualReps)
         assertEquals(5.0, requireNotNull(dao.getResult(addedExerciseId.toString(), 2)).actualWeightKg!!, 0.0)
         assertEquals(2, database.workoutTemplateDao().getExercises(templateBlocks[1].id).size)
+    }
+
+    @Test
+    fun roundTargetsAndVariantsAreSnapshottedWhileActualResultsRemainIndependent() = runBlocking {
+        val sessionId = repository.startFromTemplate(CatalogueIds.WORKOUT_TEMPLATE_1.asUuid())
+        val dao = database.workoutSessionDao()
+        val blocks = dao.getBlocks(sessionId.toString())
+        val firstBlockExercises = dao.getExercises(blocks[1].id)
+        val pullUps = firstBlockExercises.first { it.exerciseId == CatalogueIds.PULL_UPS }
+        val snapshot = RoundTargetCodec.decode(pullUps.roundTargets)
+        assertEquals(5, snapshot[1]?.reps)
+        assertEquals(ExecutionVariant.REGULAR, snapshot[1]?.executionVariant)
+        assertEquals(7, snapshot[2]?.reps)
+        assertEquals(ExecutionVariant.NEGATIVE, snapshot[2]?.executionVariant)
+
+        database.openHelper.writableDatabase.execSQL(
+            "UPDATE template_exercises SET roundTargets = NULL, targetReps = 99 WHERE id = ?",
+            arrayOf(CatalogueIds.TEMPLATE_PULL_UPS),
+        )
+        assertEquals(snapshot, RoundTargetCodec.decode(dao.getExercise(pullUps.id)?.roundTargets))
+
+        repository.recordResult(
+            pullUps.id.asUuid(), 2,
+            SetResultInput(actualReps = 3, isCompleted = true, actualExecutionVariant = ExecutionVariant.NEGATIVE),
+        )
+        val recorded = requireNotNull(dao.getResult(pullUps.id, 2))
+        assertEquals(3, recorded.actualReps)
+        assertEquals("NEGATIVE", recorded.actualExecutionVariant)
+        assertNull(recorded.actualDurationSeconds)
+
+        val thirdBlockExercises = dao.getExercises(blocks[3].id)
+        val hipFlexors = thirdBlockExercises.first { it.exerciseId == CatalogueIds.HIP_FLEXOR_COMPRESSION }
+        val mixedTargets = RoundTargetCodec.decode(hipFlexors.roundTargets)
+        assertEquals(12, mixedTargets[1]?.durationSeconds)
+        assertEquals(12, mixedTargets[2]?.reps)
+        assertEquals(12, mixedTargets[3]?.durationSeconds)
     }
 
     @Test
@@ -391,7 +429,7 @@ class RoomWorkoutSessionRepositoryTest {
         val storedSession = requireNotNull(sessionDao.getById(sessionId.toString()))
         assertEquals("Workout template 1", storedSession.name)
         assertEquals("Pull-ups", requireNotNull(sessionDao.getExercise(pullUps.id)).exerciseNameSnapshot)
-        assertEquals(1, requireNotNull(database.workoutTemplateDao().get(CatalogueIds.WORKOUT_TEMPLATE_1)).catalogVersion)
+        assertEquals(CatalogueData.TEMPLATE_VERSION, requireNotNull(database.workoutTemplateDao().get(CatalogueIds.WORKOUT_TEMPLATE_1)).catalogVersion)
     }
 
     @Test

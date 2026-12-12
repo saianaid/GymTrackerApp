@@ -1,6 +1,7 @@
 package com.gymtracker.app.data.local.entity
 
 import androidx.room.Entity
+import androidx.room.ColumnInfo
 import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.PrimaryKey
@@ -39,4 +40,5 @@ data class WorkoutSessionEntity(
     val currentBlockId: String?,
     val currentRoundNumber: Int,
     val currentExerciseId: String? = null,
+    @ColumnInfo(defaultValue = "0") val isSynthetic: Boolean = false,
 )

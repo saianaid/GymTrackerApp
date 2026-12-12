@@ -26,3 +26,16 @@ data class ExerciseTarget(
     val durationSeconds: Int? = null,
     val weightKg: Double? = null,
 )
+
+enum class ExecutionVariant { REGULAR, NEGATIVE, ASSISTED, WEIGHTED, BODYWEIGHT, PAUSED }
+
+/** Values are configured independently for each round; irrelevant measurements stay null. */
+data class RoundTarget(
+    val reps: Int? = null,
+    val durationSeconds: Int? = null,
+    val externalWeightKg: Double? = null,
+    val executionVariant: ExecutionVariant? = null,
+    val tempo: String? = null,
+) {
+    fun asExerciseTarget() = ExerciseTarget(reps, durationSeconds, externalWeightKg)
+}

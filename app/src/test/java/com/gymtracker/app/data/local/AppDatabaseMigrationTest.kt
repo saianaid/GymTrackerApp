@@ -7,6 +7,7 @@ import androidx.sqlite.db.framework.FrameworkSQLiteOpenHelperFactory
 import androidx.test.core.app.ApplicationProvider
 import com.gymtracker.app.data.catalogue.CatalogueIds
 import com.gymtracker.app.di.MIGRATION_3_4
+import com.gymtracker.app.di.MIGRATION_4_5
 import java.util.UUID
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -77,6 +78,37 @@ class AppDatabaseMigrationTest {
             assertTrue(cursor.isNull(0))
             assertTrue(cursor.isNull(1))
             assertTrue(cursor.isNull(2))
+        }
+        upgraded.close()
+    }
+
+    @Test
+    fun migration4To5AddsSyntheticMarkersAndVariantSnapshotsWithoutChangingExistingRows() {
+        val upgraded = factory.create(configuration(4, object : SupportSQLiteOpenHelper.Callback(4) {
+            override fun onCreate(db: SupportSQLiteDatabase) {
+                db.execSQL("CREATE TABLE workout_sessions (id TEXT NOT NULL PRIMARY KEY)")
+                db.execSQL("CREATE TABLE bodyweight_measurements (id TEXT NOT NULL PRIMARY KEY, measuredAt INTEGER NOT NULL, weightKg REAL NOT NULL)")
+                db.execSQL("CREATE TABLE template_exercises (id TEXT NOT NULL PRIMARY KEY)")
+                db.execSQL("CREATE TABLE session_exercises (id TEXT NOT NULL PRIMARY KEY)")
+                db.execSQL("CREATE TABLE set_results (id TEXT NOT NULL PRIMARY KEY, actualReps INTEGER)")
+                db.execSQL("INSERT INTO workout_sessions(id) VALUES('real-session')")
+                db.execSQL("INSERT INTO bodyweight_measurements(id,measuredAt,weightKg) VALUES('real-measurement',1000,80.0)")
+                db.execSQL("INSERT INTO template_exercises(id) VALUES('template-exercise')")
+                db.execSQL("INSERT INTO session_exercises(id) VALUES('session-exercise')")
+                db.execSQL("INSERT INTO set_results(id,actualReps) VALUES('result',5)")
+            }
+            override fun onUpgrade(db: SupportSQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
+        }))
+        val db = upgraded.writableDatabase
+        MIGRATION_4_5.migrate(db)
+        db.query("SELECT isSynthetic FROM workout_sessions WHERE id='real-session'").use { cursor ->
+            check(cursor.moveToFirst()); assertEquals(0, cursor.getInt(0))
+        }
+        db.query("SELECT isSynthetic,weightKg FROM bodyweight_measurements WHERE id='real-measurement'").use { cursor ->
+            check(cursor.moveToFirst()); assertEquals(0, cursor.getInt(0)); assertEquals(80.0, cursor.getDouble(1), 0.0)
+        }
+        db.query("SELECT actualReps,actualExecutionVariant FROM set_results WHERE id='result'").use { cursor ->
+            check(cursor.moveToFirst()); assertEquals(5, cursor.getInt(0)); assertTrue(cursor.isNull(1))
         }
         upgraded.close()
     }

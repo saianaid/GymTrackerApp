@@ -4,12 +4,15 @@ import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.gymtracker.app.data.local.AppDatabase
+import com.gymtracker.app.data.repository.RoundTargetCodec
+import com.gymtracker.app.domain.model.ExecutionVariant
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Assert.assertNull
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -58,11 +61,38 @@ class CatalogueSeedTest {
         assertFalse(exercises.first { it.id == CatalogueIds.PUSH_UPS }.tracksWeight)
 
         val template = requireNotNull(database.workoutTemplateDao().get(CatalogueIds.WORKOUT_TEMPLATE_1))
-        assertEquals(1, template.catalogVersion)
+        assertEquals(CatalogueData.TEMPLATE_VERSION, template.catalogVersion)
         val blocks = database.workoutTemplateDao().getBlocks(template.id)
         assertEquals(listOf("WARMUP", "SUPERSET", "SUPERSET", "SUPERSET"), blocks.map { it.type })
         assertEquals(listOf(1, 3, 3, 3), blocks.map { it.rounds })
-        assertEquals(7, blocks.sumOf { database.workoutTemplateDao().getExercises(it.id).size })
+        assertEquals(8, blocks.sumOf { database.workoutTemplateDao().getExercises(it.id).size })
+        val pullUps = database.workoutTemplateDao().getExercises(CatalogueIds.SUPERSET_1_BLOCK)
+            .first { it.exerciseId == CatalogueIds.PULL_UPS }
+        assertTrue(pullUps.roundTargets.orEmpty().contains("NEGATIVE"))
+        val superset1 = database.workoutTemplateDao().getExercises(CatalogueIds.SUPERSET_1_BLOCK)
+        val pushUps = superset1.first { it.exerciseId == CatalogueIds.WEIGHTED_PUSH_UPS }
+        val pushTargets = RoundTargetCodec.decode(pushUps.roundTargets)
+        (1..3).forEach { round ->
+            assertEquals(12, pushTargets[round]?.reps)
+            assertEquals(5.0, requireNotNull(pushTargets[round]?.externalWeightKg), 0.0)
+            assertEquals(ExecutionVariant.WEIGHTED, pushTargets[round]?.executionVariant)
+        }
+        val superset2 = database.workoutTemplateDao().getExercises(CatalogueIds.SUPERSET_2_BLOCK)
+        assertEquals(9, superset2.first { it.exerciseId == CatalogueIds.DIPS }.targetReps)
+        assertEquals(10, superset2.first { it.exerciseId == CatalogueIds.DEADLIFTS }.targetReps)
+        assertEquals(80.0, requireNotNull(superset2.first { it.exerciseId == CatalogueIds.DEADLIFTS }.targetWeightKg), 0.0)
+        val superset3 = database.workoutTemplateDao().getExercises(CatalogueIds.SUPERSET_3_BLOCK)
+        assertTrue(superset3.any { it.exerciseId == CatalogueIds.BOX_JUMPS && it.targetReps == 10 })
+        val rows = RoundTargetCodec.decode(superset3.first { it.exerciseId == CatalogueIds.BODYWEIGHT_ROWS }.roundTargets)
+        (1..3).forEach { round ->
+            assertEquals(9, rows[round]?.reps)
+            assertEquals(ExecutionVariant.BODYWEIGHT, rows[round]?.executionVariant)
+            assertNull(rows[round]?.externalWeightKg)
+        }
+        val hipTargets = RoundTargetCodec.decode(superset3.first { it.exerciseId == CatalogueIds.HIP_FLEXOR_COMPRESSION }.roundTargets)
+        assertEquals(12, hipTargets[1]?.durationSeconds)
+        assertEquals(12, hipTargets[2]?.reps)
+        assertEquals(12, hipTargets[3]?.durationSeconds)
     }
 
     @Test

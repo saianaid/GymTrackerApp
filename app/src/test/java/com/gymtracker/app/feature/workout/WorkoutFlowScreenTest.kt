@@ -48,6 +48,34 @@ class WorkoutFlowScreenTest {
     val composeRule = createComposeRule()
 
     @Test
+    fun stackedExerciseCardsStayActionableWithoutAnExerciseScroller() {
+        val now = Instant.parse("2026-01-01T10:00:00Z")
+        val exerciseId = UUID.randomUUID()
+        val structure = WorkoutSessionStructure(
+            session = WorkoutSession(UUID.randomUUID(), null, null, "Layout check", SessionStatus.IN_PROGRESS, now, null, null, UUID.randomUUID(), 1),
+            blocks = listOf(WorkoutSessionBlock(
+                UUID.randomUUID(), WorkoutBlockType.SUPERSET, 0, 1,
+                listOf(
+                    WorkoutSessionExercise(exerciseId, exerciseId, "Long exercise", "Category", true, false, false, 0, 1, ExerciseTarget(reps = 10)),
+                    WorkoutSessionExercise(UUID.randomUUID(), UUID.randomUUID(), "Following exercise", "Category", true, false, false, 1, 1, ExerciseTarget(reps = 10)),
+                ),
+            )),
+        )
+        composeRule.setContent { ActiveWorkoutScreen(structure = structure, onGoHome = {}) }
+
+        composeRule.onNodeWithTag("workout-previous").assertIsDisplayed()
+        composeRule.onNodeWithTag("workout-next").assertIsDisplayed()
+        composeRule.onNodeWithTag("finish-workout-header").assertIsDisplayed()
+        composeRule.onAllNodesWithText("Mark complete").assertCountEquals(2)
+        composeRule.onNodeWithTag("exercise-content-scroll").assertDoesNotExist()
+        composeRule.onAllNodesWithTag("actual-reps").assertCountEquals(2)
+        composeRule.onAllNodesWithTag("actual-reps")[0].assertIsDisplayed()
+        composeRule.onAllNodesWithTag("actual-weight").assertCountEquals(0)
+        composeRule.onNodeWithText("+").assertDoesNotExist()
+        composeRule.onNodeWithText("−").assertDoesNotExist()
+    }
+
+    @Test
     fun templateSelectionShowsAvailableWorkoutsAndCanStartBlankOrResume() {
         val templateId = UUID.randomUUID()
         val activeSessionId = UUID.randomUUID()
@@ -394,6 +422,29 @@ class WorkoutFlowScreenTest {
                             }) }
                     )
                 },
+                onMarkComplete = { exerciseId, round, input, _, _, _, onSaved ->
+                    screenStructure = screenStructure.copy(blocks = screenStructure.blocks.map { block ->
+                        block.copy(exercises = block.exercises.map { exercise ->
+                            if (exercise.id != exerciseId) exercise else {
+                                val previous = exercise.results.firstOrNull { it.roundNumber == round }
+                                val completed = SetResult(
+                                    id = previous?.id ?: UUID.randomUUID(),
+                                    sessionExerciseId = exercise.id,
+                                    roundNumber = round,
+                                    actualReps = input.actualReps,
+                                    actualDurationSeconds = input.actualDurationSeconds,
+                                    actualWeightKg = input.actualWeightKg,
+                                    isCompleted = true,
+                                    completedAt = Instant.parse("2026-01-01T10:01:00Z"),
+                                    componentDurationsSeconds = input.componentDurationsSeconds,
+                                    isSkipped = false,
+                                )
+                                exercise.copy(results = exercise.results.filterNot { it.roundNumber == round } + completed)
+                            }
+                        })
+                    })
+                    onSaved()
+                },
             )
         }
 
@@ -414,10 +465,11 @@ class WorkoutFlowScreenTest {
         composeRule.onAllNodesWithText("Mark complete")[0].performClick()
         composeRule.onNodeWithTag("completion-status-${first.id}").assertTextContains("Completed")
         composeRule.onNodeWithTag("completion-status-${second.id}").assertTextContains("In progress")
-        composeRule.onAllNodesWithText("Mark complete")[0].performScrollTo().performClick()
+        composeRule.onAllNodesWithText("Mark complete")[0].performClick()
 
         composeRule.onNodeWithTag("workout-next").performClick()
         composeRule.onNodeWithText("Round 2 of 2 · 2 exercises").assertIsDisplayed()
+        composeRule.onNodeWithTag("workout-previous").performClick()
         composeRule.onNodeWithTag("workout-previous").performClick()
         composeRule.onNodeWithText("Round 1 of 2 · 2 exercises").assertIsDisplayed()
         composeRule.onAllNodesWithTag("actual-reps")[0].assertTextContains("8")

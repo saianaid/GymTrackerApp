@@ -23,6 +23,7 @@ data class TemplateExercise(
     val exerciseId: UUID,
     val sortOrder: Int,
     val target: ExerciseTarget,
+    val roundTargets: Map<Int, RoundTarget> = emptyMap(),
 )
 
 enum class WorkoutBlockType {

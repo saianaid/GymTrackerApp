@@ -39,7 +39,7 @@ import com.gymtracker.app.data.local.dao.BodyweightMeasurementDao
         CardioEntryEntity::class,
         BodyweightMeasurementEntity::class,
     ],
-    version = 4,
+    version = 5,
     exportSchema = true,
 )
 abstract class AppDatabase : RoomDatabase() {

@@ -24,6 +24,7 @@ interface WorkoutSessionDao {
                exercise.metricProfile AS metricProfile, result.roundNumber AS roundNumber,
                result.actualReps AS actualReps, result.actualWeightKg AS actualWeightKg,
                result.actualDurationSeconds AS actualDurationSeconds,
+               result.actualExecutionVariant AS executionVariant,
                component.componentPosition AS componentPosition, exerciseComponent.nameSnapshot AS componentName,
                component.actualDurationSeconds AS componentDurationSeconds
         FROM workout_sessions AS session
@@ -45,7 +46,7 @@ interface WorkoutSessionDao {
         """
         SELECT session.id AS sessionId, session.name AS workoutName, session.completedAt AS completedAt,
                exercise.exerciseId AS exerciseId, exercise.exerciseNameSnapshot AS exerciseName,
-               exercise.metricProfile AS metricProfile,
+               exercise.metricProfile AS metricProfile, result.actualExecutionVariant AS executionVariant,
                COUNT(result.id) AS setCount,
                SUM(CASE WHEN exercise.metricProfile IN ('WEIGHTED_STRENGTH','BODYWEIGHT_STRENGTH','EXPLOSIVE','REP_AND_ISOMETRIC')
                         THEN result.actualReps ELSE NULL END) AS totalRepetitions,
@@ -67,7 +68,7 @@ interface WorkoutSessionDao {
         INNER JOIN set_results AS result ON result.sessionExerciseId = exercise.id AND result.isCompleted = 1 AND result.isSkipped = 0
         WHERE session.status = 'COMPLETED'
           AND (:exerciseId IS NULL OR exercise.exerciseId = :exerciseId)
-        GROUP BY session.id, exercise.id
+        GROUP BY session.id, exercise.id, result.actualExecutionVariant
         ORDER BY session.completedAt, session.id, exercise.exerciseId
         """,
     )
@@ -127,6 +128,7 @@ interface WorkoutSessionDao {
                exercise.metricProfile AS metricProfile, result.roundNumber AS roundNumber,
                result.actualReps AS actualReps, result.actualWeightKg AS actualWeightKg,
                result.actualDurationSeconds AS actualDurationSeconds,
+               result.actualExecutionVariant AS executionVariant,
                component.componentPosition AS componentPosition, exerciseComponent.nameSnapshot AS componentName,
                component.actualDurationSeconds AS componentDurationSeconds
         FROM workout_sessions AS session
@@ -272,6 +274,12 @@ interface WorkoutSessionDao {
 
     @Query("DELETE FROM workout_sessions WHERE id = :sessionId")
     suspend fun deleteSession(sessionId: String)
+
+    @Query("DELETE FROM workout_sessions WHERE isSynthetic = 1")
+    suspend fun deleteSyntheticSessions()
+
+    @Query("SELECT * FROM workout_sessions WHERE isSynthetic = 1")
+    suspend fun getSyntheticSessions(): List<WorkoutSessionEntity>
 
     @Query(
         """

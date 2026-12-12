@@ -4,6 +4,7 @@ import com.gymtracker.app.domain.model.ExerciseHoldMeasurement
 import com.gymtracker.app.domain.model.ExerciseMetric
 import com.gymtracker.app.domain.model.ExerciseMetricDefinitions
 import com.gymtracker.app.domain.model.ExerciseMetricProfile
+import com.gymtracker.app.domain.model.ExecutionVariant
 import com.gymtracker.app.domain.model.ExerciseSessionMetrics
 import com.gymtracker.app.domain.model.ExerciseSetHistoryRecord
 import com.gymtracker.app.domain.model.PersonalRecordType
@@ -79,12 +80,36 @@ class AnalyticsCalculatorTest {
             aggregate(exerciseId, firstSession, ExerciseMetricProfile.WEIGHTED_STRENGTH, Instant.parse("2026-01-01T10:00:00Z"), 50.0, 8, 1000.0),
             aggregate(exerciseId, secondSession, ExerciseMetricProfile.WEIGHTED_STRENGTH, Instant.parse("2026-01-02T10:00:00Z"), 50.0, 8, 1000.0),
         )
-        val records = AnalyticsCalculator.personalRecords(metrics, mapOf(exerciseId to firstSession to 63.3333333, exerciseId to secondSession to 63.3333333))
+        val records = AnalyticsCalculator.personalRecords(metrics, mapOf(Triple(exerciseId, firstSession, null) to 63.3333333, Triple(exerciseId, secondSession, null) to 63.3333333))
         val weightRecord = records.single { it.type == PersonalRecordType.MAXIMUM_EXTERNAL_WEIGHT }
         assertEquals(firstSession, weightRecord.sessionId)
         assertEquals(Instant.parse("2026-01-01T10:00:00Z"), weightRecord.achievedAt)
         assertTrue(records.any { it.type == PersonalRecordType.ESTIMATED_ONE_REP_MAX })
         assertFalse(records.any { it.type == PersonalRecordType.LONGEST_HOLD })
+    }
+
+    @Test
+    fun performanceAndRecordsRemainSeparatedByExecutionVariant() {
+        val exerciseId = UUID.randomUUID()
+        val sessionId = UUID.randomUUID()
+        val regular = setRow(sessionId, exerciseId, ExerciseMetricProfile.BODYWEIGHT_STRENGTH, 1, 5, null)
+            .copy(executionVariant = ExecutionVariant.REGULAR)
+        val negative = setRow(sessionId, exerciseId, ExerciseMetricProfile.BODYWEIGHT_STRENGTH, 2, 9, null)
+            .copy(executionVariant = ExecutionVariant.NEGATIVE)
+        val history = AnalyticsCalculator.exerciseHistory(
+            exerciseId, "Pull-ups", ExerciseMetricProfile.BODYWEIGHT_STRENGTH, listOf(regular, negative),
+        )
+        assertEquals(2, history.workouts.size)
+        assertEquals(setOf(ExecutionVariant.REGULAR, ExecutionVariant.NEGATIVE), history.workouts.map { it.executionVariant }.toSet())
+        assertEquals(setOf(5, 9), history.workouts.map { it.bestSet?.repetitions }.toSet())
+        val records = AnalyticsCalculator.personalRecords(
+            listOf(
+                aggregate(exerciseId, sessionId, ExerciseMetricProfile.BODYWEIGHT_STRENGTH, regular.completedAt, null, 5, 0.0).copy(executionVariant = ExecutionVariant.REGULAR),
+                aggregate(exerciseId, sessionId, ExerciseMetricProfile.BODYWEIGHT_STRENGTH, negative.completedAt, null, 9, 0.0).copy(executionVariant = ExecutionVariant.NEGATIVE),
+            ),
+            emptyMap(),
+        )
+        assertEquals(setOf(ExecutionVariant.REGULAR, ExecutionVariant.NEGATIVE), records.filter { it.type == PersonalRecordType.MAXIMUM_REPETITIONS_PER_SET }.map { it.executionVariant }.toSet())
     }
 
     private fun setRow(

@@ -44,11 +44,14 @@ object AnalyticsCalculator {
                     estimatedOneRepMaxKg = if (profile == ExerciseMetricProfile.WEIGHTED_STRENGTH) {
                         EstimatedOneRepMax.calculate(row.externalWeightKg, row.repetitions)
                     } else null,
+                    executionVariant = row.executionVariant,
                 )
             }
-        val workouts = rows.groupBy { it.sessionId }.map { (sessionId, sessionRows) ->
+        val workouts = rows.groupBy { it.sessionId to it.executionVariant }.map { (sessionAndVariant, sessionRows) ->
+            val sessionId = sessionAndVariant.first
+            val variant = sessionAndVariant.second
             val orderedSets = sets.filter { set ->
-                sessionRows.any { it.sessionExerciseId == set.sessionExerciseId && it.roundNumber == set.roundNumber }
+                sessionRows.any { it.sessionExerciseId == set.sessionExerciseId && it.roundNumber == set.roundNumber && it.executionVariant == set.executionVariant }
             }.sortedWith(compareBy<ExerciseSetPerformance> { it.roundNumber }.thenBy { it.sessionExerciseId.toString() })
             val metrics = ExerciseMetricDefinitions.forProfile(profile)
             val repValues = orderedSets.mapNotNull { it.repetitions }
@@ -64,23 +67,24 @@ object AnalyticsCalculator {
                 externalLoadVolumeKgReps = if (ExerciseMetric.EXTERNAL_LOAD_VOLUME in metrics) externalVolumes.takeIf { it.isNotEmpty() }?.sum() else null,
                 addedWeightVolumeKgReps = if (ExerciseMetric.ADDED_WEIGHT_VOLUME in metrics) externalVolumes.takeIf { it.isNotEmpty() }?.sum() else null,
                 bestSet = orderedSets.maxWithOrNull(compareBy<ExerciseSetPerformance> { bestSetScore(it, profile) }.thenBy { -it.roundNumber }),
+                executionVariant = variant,
             )
         }.sortedBy { it.completedAt }
         return ExercisePerformanceHistory(exerciseId, exerciseName, profile, workouts)
     }
 
-    fun bestEstimatedOneRepMaxBySession(rows: List<ExerciseSetHistoryRecord>): Map<Pair<UUID, UUID>, Double> =
+    fun bestEstimatedOneRepMaxBySession(rows: List<ExerciseSetHistoryRecord>): Map<Triple<UUID, UUID, com.gymtracker.app.domain.model.ExecutionVariant?>, Double> =
         rows.asSequence()
             .filter { it.profile == ExerciseMetricProfile.WEIGHTED_STRENGTH }
-            .mapNotNull { row -> EstimatedOneRepMax.calculate(row.externalWeightKg, row.repetitions)?.let { (row.exerciseId to row.sessionId) to it } }
+            .mapNotNull { row -> EstimatedOneRepMax.calculate(row.externalWeightKg, row.repetitions)?.let { Triple(row.exerciseId, row.sessionId, row.executionVariant) to it } }
             .groupBy({ it.first }, { it.second })
             .mapValues { (_, values) -> values.maxOrNull() ?: 0.0 }
 
     fun personalRecords(
         aggregates: List<ExerciseSessionMetrics>,
-        estimatedOneRepMaxByExerciseSession: Map<Pair<UUID, UUID>, Double>,
+        estimatedOneRepMaxByExerciseSession: Map<Triple<UUID, UUID, com.gymtracker.app.domain.model.ExecutionVariant?>, Double>,
     ): List<PersonalRecord> {
-        val best = linkedMapOf<Pair<UUID, PersonalRecordType>, PersonalRecord>()
+        val best = linkedMapOf<Triple<UUID, com.gymtracker.app.domain.model.ExecutionVariant?, PersonalRecordType>, PersonalRecord>()
         aggregates.forEach { row ->
             val metrics = ExerciseMetricDefinitions.forProfile(row.profile)
             val candidates = buildList {
@@ -97,12 +101,12 @@ object AnalyticsCalculator {
                 if (ExerciseMetric.HOLD_DURATION in metrics) row.maximumHoldSeconds?.takeIf { it > 0 }
                     ?.let { add(PersonalRecordType.LONGEST_HOLD to it.toDouble()) }
                 if (ExerciseMetric.ESTIMATED_ONE_REP_MAX in metrics) {
-                    estimatedOneRepMaxByExerciseSession[row.exerciseId to row.sessionId]
+                    estimatedOneRepMaxByExerciseSession[Triple(row.exerciseId, row.sessionId, row.executionVariant)]
                         ?.let { add(PersonalRecordType.ESTIMATED_ONE_REP_MAX to it) }
                 }
             }
             candidates.forEach { (type, value) ->
-                val key = row.exerciseId to type
+                val key = Triple(row.exerciseId, row.executionVariant, type)
                 val old = best[key]
                 // Aggregates arrive oldest first. Keeping the first equal value makes ties deterministic.
                 if (old == null || value > old.value) {
@@ -114,6 +118,7 @@ object AnalyticsCalculator {
                         sessionId = row.sessionId,
                         workoutName = row.workoutName,
                         achievedAt = row.completedAt,
+                        executionVariant = row.executionVariant,
                     )
                 }
             }

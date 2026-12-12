@@ -90,6 +90,7 @@ class RoomWorkoutSessionRepository @Inject constructor(
                                             )
                                         },
                                         metricProfile = ExerciseMetricProfile.fromStorage(exercise.metricProfile),
+                                        roundTargets = RoundTargetCodec.decode(exercise.roundTargets),
                                     )
                                 },
                         )
@@ -155,6 +156,7 @@ class RoomWorkoutSessionRepository @Inject constructor(
                             durationSeconds = templateExercise.targetDurationSeconds,
                             weightKg = templateExercise.targetWeightKg,
                         ),
+                        roundTargets = templateExercise.roundTargets,
                         categoryName = categoryPath(exercise.categoryId, categories),
                     )
                     sessionComponents += database.exerciseDao().getComponents(exercise.id).map { component ->
@@ -300,6 +302,7 @@ class RoomWorkoutSessionRepository @Inject constructor(
                     sortOrder = nextOrder,
                     firstRound = currentRoundNumber,
                     target = ExerciseTarget(),
+                    roundTargets = null,
                     categoryName = categoryPath(exercise.categoryId, categories),
                 ),
             ),
@@ -484,6 +487,7 @@ class RoomWorkoutSessionRepository @Inject constructor(
                 completedAt = result.completedAt?.toEpochMilli()
                     ?: if (result.isCompleted) Instant.now().toEpochMilli() else null,
                 isSkipped = result.isSkipped,
+                actualExecutionVariant = result.actualExecutionVariant?.name,
             )
             if (existing == null) {
                 dao.insertResult(row)
@@ -732,6 +736,7 @@ class RoomWorkoutSessionRepository @Inject constructor(
                 actualWeightKg = result.actualWeightKg, isCompleted = result.isCompleted,
                 completedAt = result.completedAt?.toEpochMilli() ?: existing?.completedAt,
                 isSkipped = result.isSkipped,
+                actualExecutionVariant = result.actualExecutionVariant?.name,
             )
             if (existing == null) dao.insertResult(row) else dao.updateResult(row)
             dao.deleteResultComponents(resultId)
@@ -784,6 +789,7 @@ private fun com.gymtracker.app.data.local.entity.ExerciseEntity.toSessionSnapsho
     sortOrder: Int,
     firstRound: Int,
     target: ExerciseTarget,
+    roundTargets: String?,
     categoryName: String,
 ) = SessionExerciseEntity(
     id = id,
@@ -801,6 +807,7 @@ private fun com.gymtracker.app.data.local.entity.ExerciseEntity.toSessionSnapsho
     targetDurationSeconds = target.durationSeconds,
     targetWeightKg = target.weightKg,
     metricProfile = metricProfile,
+    roundTargets = roundTargets,
 )
 
 private fun categoryPath(

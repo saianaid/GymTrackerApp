@@ -35,4 +35,5 @@ data class TemplateExerciseEntity(
     val targetReps: Int? = null,
     val targetDurationSeconds: Int? = null,
     val targetWeightKg: Double? = null,
+    val roundTargets: String? = null,
 )

@@ -28,6 +28,12 @@ interface BodyweightMeasurementDao {
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insert(measurement: BodyweightMeasurementEntity)
 
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insertAll(measurements: List<BodyweightMeasurementEntity>)
+
+    @Query("DELETE FROM bodyweight_measurements WHERE isSynthetic = 1")
+    suspend fun deleteSyntheticMeasurements()
+
     @Update
     suspend fun update(measurement: BodyweightMeasurementEntity)
 

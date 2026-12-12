@@ -16,6 +16,7 @@ data class ExerciseSetHistoryRow(
     val componentPosition: Int?,
     val componentName: String?,
     val componentDurationSeconds: Int?,
+    val executionVariant: String? = null,
 )
 
 data class ExerciseSessionAggregateRow(
@@ -32,6 +33,7 @@ data class ExerciseSessionAggregateRow(
     val externalLoadVolumeKgReps: Double?,
     val addedWeightVolumeKgReps: Double?,
     val maximumHoldSeconds: Int?,
+    val executionVariant: String? = null,
 )
 
 data class SessionTrainingAggregateRow(

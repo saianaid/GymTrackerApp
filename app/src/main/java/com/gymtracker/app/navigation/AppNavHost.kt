@@ -19,6 +19,23 @@ import androidx.navigation.navArgument
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
+import androidx.navigation.compose.currentBackStackEntryAsState
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.Modifier
+import java.util.UUID
+import com.gymtracker.app.domain.model.AnalyticsPeriod
+import com.gymtracker.app.feature.analytics.AnalyticsViewModel
+import com.gymtracker.app.feature.analytics.ProgressScreen
+import com.gymtracker.app.feature.analytics.ExerciseListScreen
+import com.gymtracker.app.feature.analytics.ExerciseDetailScreen
+import com.gymtracker.app.feature.analytics.PersonalRecordsScreen
+import com.gymtracker.app.feature.analytics.CardioScreen
+import com.gymtracker.app.feature.analytics.WarmupScreen
+import com.gymtracker.app.feature.analytics.BodyweightScreen
 import com.gymtracker.app.feature.exercises.ExerciseLibraryScreen
 import com.gymtracker.app.feature.exercises.ExerciseLibraryViewModel
 import com.gymtracker.app.feature.home.HomeScreen
@@ -37,8 +54,21 @@ import com.gymtracker.app.ui.theme.GymTrackerTheme
 @Composable
 fun AppNavHost() {
     val navController = rememberNavController()
+    val backStack by navController.currentBackStackEntryAsState()
+    val currentRoute = backStack?.destination?.route
     GymTrackerTheme {
-        NavHost(navController = navController, startDestination = "home") {
+        Scaffold(bottomBar = {
+            if (currentRoute in setOf("home", "workout-history", "progress")) {
+                NavigationBar {
+                    listOf("home" to "Workout", "workout-history" to "History", "progress" to "Progress").forEach { (route, label) ->
+                        NavigationBarItem(selected = currentRoute == route,
+                            onClick = { navController.navigate(route) { launchSingleTop = true; popUpTo("home") { saveState = true }; restoreState = true } },
+                            icon = {}, label = { Text(label) })
+                    }
+                }
+            }
+        }) { rootPadding ->
+        NavHost(navController = navController, startDestination = "home", modifier = Modifier.padding(rootPadding)) {
             composable("home") {
                 val viewModel: HomeViewModel = hiltViewModel()
                 val state = viewModel.uiState.collectAsStateWithLifecycle().value
@@ -47,13 +77,14 @@ fun AppNavHost() {
                     onStartWorkout = {
                         navController.navigate("template-selection") { launchSingleTop = true }
                     },
-                    onOpenHistory = { navController.navigate("workout-history") },
                     onOpenExerciseLibrary = { navController.navigate("exercise-library") },
                     onResumeSession = { session ->
                         navController.navigate("active-workout/${session.id}") { launchSingleTop = true }
                     },
                     onSaveForLater = viewModel::saveForLater,
                     onDiscard = viewModel::discard,
+                    onGenerateSyntheticData = viewModel::regenerateSyntheticData,
+                    onRemoveSyntheticData = viewModel::removeSyntheticData,
                 )
             }
             composable("template-selection") {
@@ -206,6 +237,47 @@ fun AppNavHost() {
                     onClose = { navController.popBackStack() },
                 )
             }
+            composable("progress") {
+                val vm: AnalyticsViewModel = hiltViewModel()
+                val state = vm.state.collectAsStateWithLifecycle().value
+                ProgressScreen(state, vm::selectPeriod,
+                    onExercise = { navController.navigate("exercise-progress") },
+                    onRecords = { navController.navigate("personal-records") },
+                    onRecord = { navController.navigate("exercise-analytics/$it") },
+                    onCardio = { navController.navigate("cardio-analytics") },
+                    onWarmup = { navController.navigate("warmup-analytics") },
+                    onBodyweight = { navController.navigate("bodyweight") },
+                    onWorkout = { navController.navigate("workout-summary/$it") })
+            }
+            composable("exercise-progress") {
+                val vm: AnalyticsViewModel = hiltViewModel(); val state=vm.state.collectAsStateWithLifecycle().value
+                ExerciseListScreen(state,{navController.navigate("exercise-analytics/$it")},{navController.popBackStack()})
+            }
+            composable("exercise-analytics/{exerciseId}", arguments=listOf(navArgument("exerciseId"){type=NavType.StringType})) { entry ->
+                val vm: AnalyticsViewModel = hiltViewModel(); val state=vm.state.collectAsStateWithLifecycle().value
+                val id=runCatching{UUID.fromString(entry.arguments?.getString("exerciseId"))}.getOrNull()
+                val exercise=state.exercises.firstOrNull{it.id==id}; val category=state.categories.firstOrNull{it.id==exercise?.categoryId}?.name ?: "Exercise"
+                ExerciseDetailScreen(id?.let{state.histories[it]},category,state.records){navController.popBackStack()}
+            }
+            composable("personal-records") {
+                val vm: AnalyticsViewModel = hiltViewModel(); val state=vm.state.collectAsStateWithLifecycle().value
+                PersonalRecordsScreen(state.records,{navController.popBackStack()},{navController.navigate("exercise-analytics/$it")})
+            }
+            composable("cardio-analytics") {
+                val vm: AnalyticsViewModel = hiltViewModel(); val state=vm.state.collectAsStateWithLifecycle().value
+                CardioScreen(state.cardio,state.period,vm::selectPeriod){navController.popBackStack()}
+            }
+            composable("warmup-analytics") {
+                val vm: AnalyticsViewModel = hiltViewModel(); val state=vm.state.collectAsStateWithLifecycle().value
+                WarmupScreen(state.warmup,state.period,vm::selectPeriod){navController.popBackStack()}
+            }
+            composable("bodyweight") {
+                val vm: AnalyticsViewModel = hiltViewModel(); val state=vm.state.collectAsStateWithLifecycle().value
+                BodyweightScreen(state.bodyweight,{navController.popBackStack()},
+                    onSave={id,kg,date-> if(id==null) vm.recordBodyweight(kg,date) else vm.updateBodyweight(id,kg,date)},
+                    onDelete=vm::deleteBodyweight)
+            }
+        }
         }
     }
 }

@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.gymtracker.app.domain.model.WorkoutSession
 import com.gymtracker.app.domain.repository.WorkoutSessionRepository
+import com.gymtracker.app.data.repository.SyntheticDatasetManager
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.flow.SharingStarted
@@ -19,6 +20,7 @@ data class HomeUiState(
 @HiltViewModel
 class HomeViewModel @Inject constructor(
     private val sessionRepository: WorkoutSessionRepository,
+    private val syntheticDatasetManager: SyntheticDatasetManager,
 ) : ViewModel() {
     val uiState: StateFlow<HomeUiState> = sessionRepository.observeSessions()
         .map { sessions -> HomeUiState(activeSessions = sessions.filter {
@@ -38,4 +40,8 @@ class HomeViewModel @Inject constructor(
     fun discard(session: WorkoutSession) {
         viewModelScope.launch { sessionRepository.discardSession(session.id) }
     }
+
+    fun regenerateSyntheticData() { viewModelScope.launch { syntheticDatasetManager.regenerate() } }
+
+    fun removeSyntheticData() { viewModelScope.launch { syntheticDatasetManager.removeAll() } }
 }

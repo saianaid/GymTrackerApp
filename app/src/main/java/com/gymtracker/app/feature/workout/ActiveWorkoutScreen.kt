@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -34,6 +35,8 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.ModalBottomSheet
@@ -43,7 +46,6 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -70,6 +72,7 @@ import com.gymtracker.app.domain.model.CardioEntry
 import com.gymtracker.app.domain.model.PreviousPerformance
 import com.gymtracker.app.domain.model.SetResult
 import com.gymtracker.app.domain.model.SetResultInput
+import com.gymtracker.app.domain.model.ExecutionVariant
 import com.gymtracker.app.domain.model.WorkoutBlockType
 import com.gymtracker.app.domain.model.WorkoutSessionBlock
 import com.gymtracker.app.domain.model.WorkoutSessionExercise
@@ -373,7 +376,7 @@ fun ActiveWorkoutScreen(
             else "After all workout sections · ${entries.size} ${if (entries.size == 1) "entry" else "entries"} · $minutes min"
         }
         currentBlock?.type == WorkoutBlockType.SUPERSET ->
-            "Round $currentRound of ${currentBlock.rounds} · Exercise ${exercisePosition.coerceAtLeast(1)} of ${eligibleExercises.size}"
+            "Round $currentRound of ${currentBlock.rounds} · ${eligibleExercises.size} ${if (eligibleExercises.size == 1) "exercise" else "exercises"}"
         currentBlock?.type == WorkoutBlockType.WARMUP ->
             "Exercise $exercisePosition of ${eligibleExercises.size}"
         else -> "Add sections to begin"
@@ -382,23 +385,26 @@ fun ActiveWorkoutScreen(
     Scaffold(
         modifier = Modifier.fillMaxSize().imePadding(),
         topBar = {
-            TopAppBar(
-                title = {
+            Surface(color = MaterialTheme.colorScheme.surface) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().statusBarsPadding().height(48.dp)
+                        .padding(horizontal = 8.dp),
+                    verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                ) {
+                    TextButton(onClick = { showLeaveDialog = true }) { Text("Home") }
                     Text(
                         structure?.session?.name ?: "Workout",
+                        modifier = Modifier.weight(1f),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         style = MaterialTheme.typography.titleMedium,
                     )
-                },
-                navigationIcon = { TextButton(onClick = { showLeaveDialog = true }) { Text("Home") } },
-                actions = {
                     TextButton(
                         onClick = { showFinishConfirmation = true },
                         modifier = Modifier.testTag("finish-workout-header"),
                     ) { Text("Finish") }
-                },
-            )
+                }
+            }
         },
         bottomBar = {
             val previousStep = progression.getOrNull(navigationIndex - 1)
@@ -410,8 +416,8 @@ fun ActiveWorkoutScreen(
             Surface(color = MaterialTheme.colorScheme.background, tonalElevation = 2.dp) {
                 Column(
                     Modifier.fillMaxWidth().navigationBarsPadding()
-                        .padding(horizontal = 16.dp).padding(top = 6.dp, bottom = 8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                        .padding(horizontal = 16.dp).padding(top = 4.dp, bottom = 4.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.55f))
                     if (isFinalWorkoutStage && !cardioSelected) {
@@ -426,18 +432,18 @@ fun ActiveWorkoutScreen(
                         OutlinedButton(
                             enabled = previousStep != null,
                             onClick = { previousStep?.let(::moveTo) },
-                            modifier = Modifier.weight(1f).height(52.dp).testTag("workout-previous"),
+                            modifier = Modifier.weight(1f).height(48.dp).testTag("workout-previous"),
                         ) { Text("Previous") }
                         if (isFinalWorkoutStage) {
                             Button(
                                 onClick = { showFinishConfirmation = true },
-                                modifier = Modifier.weight(1f).height(52.dp).testTag("finish-workout"),
+                                modifier = Modifier.weight(1f).height(48.dp).testTag("finish-workout"),
                             ) { Text("Finish") }
                         } else {
                             Button(
                                 enabled = nextStep != null,
                                 onClick = { nextStep?.let(::moveTo) },
-                                modifier = Modifier.weight(1f).height(52.dp).testTag("workout-next"),
+                                modifier = Modifier.weight(1f).height(48.dp).testTag("workout-next"),
                             ) { Text("Next") }
                         }
                     }
@@ -485,7 +491,7 @@ fun ActiveWorkoutScreen(
                         }
                     }
                     currentBlock != null && currentBlock.type == WorkoutBlockType.SUPERSET -> {
-                        Column(modifier = Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Column(modifier = Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                             LazyRow(
                                 modifier = Modifier.fillMaxWidth().testTag("superset-round-selector"),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -496,7 +502,7 @@ fun ActiveWorkoutScreen(
                                     }
                                     val selected = round == currentRound
                                     Surface(
-                                        modifier = Modifier.height(40.dp).clickable {
+                                        modifier = Modifier.height(34.dp).clickable {
                                             moveTo(currentBlock, round, eligibleExercises.firstOrNull())
                                         },
                                         shape = MaterialTheme.shapes.small,
@@ -507,7 +513,7 @@ fun ActiveWorkoutScreen(
                                         },
                                         border = if (selected) BorderStroke(1.dp, MaterialTheme.colorScheme.primary) else null,
                                     ) {
-                                        Box(Modifier.padding(horizontal = 14.dp), contentAlignment = androidx.compose.ui.Alignment.Center) {
+                                        Box(Modifier.padding(horizontal = 12.dp), contentAlignment = androidx.compose.ui.Alignment.Center) {
                                             Text(
                                                 "R$round${if (completed) " ✓" else ""}",
                                                 color = when {
@@ -528,10 +534,8 @@ fun ActiveWorkoutScreen(
                                 label = "superset-round-transition",
                             ) { visibleRound ->
                                 Column(
-                                    modifier = Modifier.fillMaxSize()
-                                        .verticalScroll(rememberScrollState())
-                                        .padding(bottom = 20.dp),
-                                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                                    modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp),
                                 ) {
                                     eligibleExercises.forEachIndexed { index, exercise ->
                                         key(exercise.id) {
@@ -543,6 +547,7 @@ fun ActiveWorkoutScreen(
                                                 previous = previousPerformance[exercise.id],
                                                 identifier = "A${index + 1}",
                                                 focused = exercise.id == currentExercise?.id && visibleRound == currentRound,
+                                                compact = true,
                                                 onRecord = { onRecordResult(exercise.id, visibleRound, it) },
                                                 onSkip = { onSkipExercise(exercise.id, visibleRound) },
                                 onComplete = { result ->
@@ -582,7 +587,9 @@ fun ActiveWorkoutScreen(
                     currentExercise != null && currentBlock != null -> {
                         Column(
                             modifier = Modifier.weight(1f).fillMaxWidth()
-                                .verticalScroll(rememberScrollState()),
+                                .verticalScroll(rememberScrollState())
+                                .padding(bottom = 16.dp)
+                                .testTag("exercise-content"),
                         ) {
                             ExecutionCard(
                                 exercise = currentExercise,
@@ -695,8 +702,8 @@ private fun WorkoutProgressHeader(
         color = MaterialTheme.colorScheme.surface,
     ) {
         Column(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                 Surface(
@@ -705,7 +712,7 @@ private fun WorkoutProgressHeader(
                 ) {
                     Text(
                         phase,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
                         color = MaterialTheme.colorScheme.primary,
                         style = MaterialTheme.typography.labelLarge,
                     )
@@ -1047,6 +1054,10 @@ private fun ExecutionCard(
     var reps by remember(exercise.id, round) { mutableStateOf(result?.actualReps?.toString().orEmpty()) }
     var duration by remember(exercise.id, round) { mutableStateOf(result?.actualDurationSeconds?.toString().orEmpty()) }
     var weight by remember(exercise.id, round) { mutableStateOf(result?.actualWeightKg?.toString().orEmpty()) }
+    var actualVariant by remember(exercise.id, round) {
+        mutableStateOf(result?.actualExecutionVariant ?: exercise.roundTargets[round]?.executionVariant)
+    }
+    var showVariantMenu by remember(exercise.id, round) { mutableStateOf(false) }
     val componentRows = exerciseLibrary?.components.orEmpty()
         .filter { it.tracksDuration }
     var componentValues by remember(exercise.id, round, componentRows) {
@@ -1064,19 +1075,25 @@ private fun ExecutionCard(
     } else {
         ""
     }
-    val currentTarget = exercise.target
+    val roundTarget = exercise.roundTargets[round]
+    val currentTarget = roundTarget?.asExerciseTarget() ?: exercise.target
 
     Card(
         modifier = modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
         border = BorderStroke(
             if (focused) 2.dp else 1.dp,
-            if (focused) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline.copy(alpha = 0.35f),
+            when {
+                focused -> MaterialTheme.colorScheme.primary
+                result?.isCompleted == true -> GymTrackerColors.success.copy(alpha = 0.8f)
+                result?.isSkipped == true -> GymTrackerColors.warning.copy(alpha = 0.75f)
+                else -> MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)
+            },
         ),
     ) {
         Column(
-            Modifier.fillMaxWidth().padding(horizontal = if (compact) 8.dp else 10.dp, vertical = if (compact) 8.dp else 7.dp),
-            verticalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 4.dp),
+            Modifier.fillMaxWidth().padding(horizontal = if (compact) 8.dp else 10.dp, vertical = if (compact) 4.dp else 7.dp),
+            verticalArrangement = Arrangement.spacedBy(if (compact) 2.dp else 4.dp),
         ) {
             Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                 if (identifier != null) {
@@ -1086,9 +1103,7 @@ private fun ExecutionCard(
                 Text(
                     displayName,
                     modifier = Modifier.weight(1f),
-                    style = MaterialTheme.typography.titleMedium,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
+                    style = if (compact) MaterialTheme.typography.titleSmall else MaterialTheme.typography.titleMedium,
                 )
                 val completionStatus = when {
                     result?.isSkipped == true -> "Skipped"
@@ -1110,22 +1125,43 @@ private fun ExecutionCard(
             }
             Text(categoryName, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
             val targets = buildList {
+                roundTarget?.executionVariant?.let { add(it.name.lowercase().replace('_', ' ') + " execution") }
                 currentTarget.reps?.let { add("$it reps") }
                 currentTarget.durationSeconds?.let { add("${it}s") }
-                currentTarget.weightKg?.let { add("${it}kg") }
+                currentTarget.weightKg?.let { add("+${it}kg external") }
             }
             if (targets.isNotEmpty()) {
                 Text(
                     text = "Target: ${targets.joinToString(" · ")}",
-                    style = MaterialTheme.typography.bodySmall,
+                    style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
+            if (exercise.tracksReps) {
+                Box {
+                    Surface(
+                        onClick = { showVariantMenu = true },
+                        modifier = Modifier.height(36.dp).testTag("execution-variant"),
+                        color = MaterialTheme.colorScheme.surfaceVariant,
+                        contentColor = MaterialTheme.colorScheme.primary,
+                    ) {
+                        Box(Modifier.padding(horizontal = 6.dp), contentAlignment = androidx.compose.ui.Alignment.Center) {
+                            Text("Execution: ${actualVariant?.name?.lowercase()?.replace('_', ' ') ?: "regular"}", style = MaterialTheme.typography.labelMedium)
+                        }
+                    }
+                    DropdownMenu(expanded = showVariantMenu, onDismissRequest = { showVariantMenu = false }) {
+                        (listOf(null) + ExecutionVariant.entries).forEach { variant ->
+                            DropdownMenuItem(
+                                text = { Text(variant?.name?.lowercase()?.replace('_', ' ') ?: "Unspecified") },
+                                onClick = { actualVariant = variant; showVariantMenu = false },
+                            )
+                        }
+                    }
+                }
+            }
+            PreviousPerformanceCard(previous, exerciseLibrary, round)
             if (exercise.tracksReps && exercise.tracksWeight) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     NumericField(
                         value = reps,
                         label = "Repetitions",
@@ -1133,7 +1169,7 @@ private fun ExecutionCard(
                         modifier = Modifier.weight(1f),
                         onValueChange = { value ->
                             reps = value
-                            onRecord(resultInput(exercise, result, reps, duration, weight, componentValues))
+                            onRecord(resultInput(exercise, round, result, reps, duration, weight, componentValues, actualVariant))
                         },
                     )
                     NumericField(
@@ -1144,27 +1180,7 @@ private fun ExecutionCard(
                         modifier = Modifier.weight(1f),
                         onValueChange = { value ->
                             weight = value
-                            onRecord(resultInput(exercise, result, reps, duration, weight, componentValues))
-                        },
-                    )
-                }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    NumericAdjusters(
-                        value = reps,
-                        decimal = false,
-                        modifier = Modifier.weight(1f),
-                        onChange = { value ->
-                            reps = value
-                            onRecord(resultInput(exercise, result, reps, duration, weight, componentValues))
-                        },
-                    )
-                    NumericAdjusters(
-                        value = weight,
-                        decimal = true,
-                        modifier = Modifier.weight(1f),
-                        onChange = { value ->
-                            weight = value
-                            onRecord(resultInput(exercise, result, reps, duration, weight, componentValues))
+                            onRecord(resultInput(exercise, round, result, reps, duration, weight, componentValues, actualVariant))
                         },
                     )
                 }
@@ -1175,15 +1191,7 @@ private fun ExecutionCard(
                     testTag = "actual-reps",
                     onValueChange = { value ->
                         reps = value
-                        onRecord(resultInput(exercise, result, reps, duration, weight, componentValues))
-                    },
-                )
-                NumericAdjusters(
-                    value = reps,
-                    decimal = false,
-                    onChange = { value ->
-                        reps = value
-                        onRecord(resultInput(exercise, result, reps, duration, weight, componentValues))
+                        onRecord(resultInput(exercise, round, result, reps, duration, weight, componentValues, actualVariant))
                     },
                 )
             }
@@ -1194,15 +1202,7 @@ private fun ExecutionCard(
                     testTag = "actual-duration",
                     onValueChange = { value ->
                         duration = value
-                        onRecord(resultInput(exercise, result, reps, duration, weight, componentValues))
-                    },
-                )
-                NumericAdjusters(
-                    value = duration,
-                    decimal = false,
-                    onChange = { value ->
-                        duration = value
-                        onRecord(resultInput(exercise, result, reps, duration, weight, componentValues))
+                        onRecord(resultInput(exercise, round, result, reps, duration, weight, componentValues, actualVariant))
                     },
                 )
             }
@@ -1221,7 +1221,7 @@ private fun ExecutionCard(
                         onValueChange = { value ->
                             val updatedValues = componentRows.associate { it.position to value }
                             componentValues = updatedValues
-                            onRecord(resultInput(exercise, result, reps, duration, weight, updatedValues))
+                            onRecord(resultInput(exercise, round, result, reps, duration, weight, updatedValues, actualVariant))
                         },
                     )
                     if (componentValues.values.filter(String::isNotEmpty).distinct().size > 1) {
@@ -1241,7 +1241,7 @@ private fun ExecutionCard(
                         onValueChange = { value ->
                             val updatedValues = componentValues + (component.position to value)
                             componentValues = updatedValues
-                            onRecord(resultInput(exercise, result, reps, duration, weight, updatedValues))
+                            onRecord(resultInput(exercise, round, result, reps, duration, weight, updatedValues, actualVariant))
                         },
                     )
                 }
@@ -1254,21 +1254,20 @@ private fun ExecutionCard(
                     testTag = "actual-weight",
                     onValueChange = { value ->
                         weight = value
-                        onRecord(resultInput(exercise, result, reps, duration, weight, componentValues))
+                        onRecord(resultInput(exercise, round, result, reps, duration, weight, componentValues, actualVariant))
                     },
                 )
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(
-                    onClick = { onComplete(resultInput(exercise, result, reps, duration, weight, componentValues)) },
-                    modifier = Modifier.weight(1f).height(52.dp),
+                    onClick = { onComplete(resultInput(exercise, round, result, reps, duration, weight, componentValues, actualVariant)) },
+                    modifier = Modifier.weight(1f).height(if (compact) 48.dp else 52.dp),
                 ) { Text(if (result?.isCompleted == true) "Update complete" else "Mark complete") }
                 OutlinedButton(
                     onClick = onSkipAndAdvance,
-                    modifier = Modifier.height(52.dp).testTag("skip-exercise"),
+                    modifier = Modifier.height(if (compact) 48.dp else 52.dp).testTag("skip-exercise"),
                 ) { Text(if (result?.isSkipped == true) "Skipped" else "Skip") }
             }
-            PreviousPerformanceCard(previous, exerciseLibrary)
         }
     }
 }
@@ -1296,7 +1295,7 @@ private fun NumericField(
             color = MaterialTheme.colorScheme.onSurface,
         ),
         keyboardOptions = KeyboardOptions(keyboardType = if (decimal) KeyboardType.Decimal else KeyboardType.Number),
-        modifier = modifier.fillMaxWidth().height(64.dp)
+        modifier = modifier.fillMaxWidth().height(56.dp)
             .bringIntoViewRequester(bringIntoViewRequester)
             .onFocusChanged { focus ->
                 if (focus.isFocused) coroutineScope.launch { bringIntoViewRequester.bringIntoView() }
@@ -1306,53 +1305,26 @@ private fun NumericField(
 }
 
 @Composable
-private fun NumericAdjusters(
-    value: String,
-    decimal: Boolean,
-    modifier: Modifier = Modifier,
-    onChange: (String) -> Unit,
-) {
-    Row(modifier, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        listOf(-1, 1).forEach { delta ->
-            Surface(
-                modifier = Modifier.weight(1f).height(44.dp).clickable {
-                    val current = value.toDoubleOrNull() ?: 0.0
-                    val next = (current + delta * if (decimal) 2.5 else 1.0).coerceAtLeast(0.0)
-                    onChange(if (decimal) {
-                        if (next % 1.0 == 0.0) next.toInt().toString() else "%.1f".format(java.util.Locale.US, next)
-                    } else next.toInt().toString())
-                },
-                shape = MaterialTheme.shapes.small,
-                color = MaterialTheme.colorScheme.surface,
-            ) {
-                Box(contentAlignment = androidx.compose.ui.Alignment.Center) {
-                    Text(if (delta < 0) "−" else "+", style = MaterialTheme.typography.titleMedium)
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun PreviousPerformanceCard(previous: PreviousPerformance?, exercise: Exercise?) {
+private fun PreviousPerformanceCard(previous: PreviousPerformance?, exercise: Exercise?, round: Int) {
     val previousResult = previous ?: return
     val formatter = remember {
         DateTimeFormatter.ofPattern("MMM d, yyyy").withZone(ZoneId.systemDefault())
     }
-    val results = previousResult.results
-    if (results.isEmpty()) return
-    val summary = results.joinToString("  ·  ") { result ->
-        "R${result.roundNumber}: " + buildList {
+    val matchingResults = previousResult.results.filter { result -> result.roundNumber == round }
+    if (matchingResults.isEmpty()) return
+    val summary = matchingResults.joinToString("  ·  ") { result ->
+        buildList {
             result.actualReps?.let { add("$it reps") }
             result.actualWeightKg?.let { add("$it kg") }
             result.actualDurationSeconds?.let { add("${it}s") }
+            add(result.actualExecutionVariant?.name?.lowercase()?.replace('_', ' ') ?: "regular")
             componentDurationSummary(result, exercise)?.let { add(it) }
             if (isEmpty()) add("No values")
         }.joinToString(" · ")
     }
     Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
         Text(
-            "PREVIOUS · ${formatter.format(previousResult.sessionStartedAt)}",
+            "PREVIOUS · ${formatter.format(previousResult.sessionStartedAt)} · R$round",
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -1397,11 +1369,13 @@ private fun ExerciseLibraryDialog(
 
 private fun resultInput(
     exercise: WorkoutSessionExercise,
+    round: Int,
     existing: SetResult?,
     reps: String,
     duration: String,
     weight: String,
     components: Map<Int, String>,
+    actualVariant: ExecutionVariant?,
 ) = SetResultInput(
     actualReps = if (exercise.tracksReps) reps.toIntOrNull() else null,
     actualDurationSeconds = if (exercise.tracksDuration && components.isEmpty()) duration.toIntOrNull() else null,
@@ -1411,6 +1385,7 @@ private fun resultInput(
     }.toMap(),
     isCompleted = existing?.isCompleted == true,
     isSkipped = false,
+    actualExecutionVariant = actualVariant,
 )
 
 private fun resultSummary(result: SetResult?, exercise: Exercise?): String? {
